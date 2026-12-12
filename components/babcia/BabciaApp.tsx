@@ -225,13 +225,14 @@ export function BabciaApp() {
   const folders = (
     <div className="hc-folders" role="tablist" aria-label="Foldery">
       <button role="tab" aria-selected={folder === "inbox"} className="hc-folder" onClick={() => setFolder("inbox")}>
-        <Icon name="inbox" size={22} /> Odebrane {unread > 0 && <span className="hc-count">{unread}</span>}
+        <span>Odebrane</span>
+        {unread > 0 && <span className="hc-folder__new">{unread === 1 ? "1 nowa" : `${unread} ${newWord(unread)}`}</span>}
       </button>
       <button role="tab" aria-selected={folder === "starred"} className="hc-folder" onClick={() => setFolder("starred")}>
-        <Icon name="star" size={22} /> Ważne
+        <span>Ważne</span>
       </button>
       <button role="tab" aria-selected={folder === "sent"} className="hc-folder" onClick={() => setFolder("sent")}>
-        <Icon name="sent" size={22} /> Wysłane
+        <span>Wysłane</span>
       </button>
     </div>
   );
@@ -350,7 +351,6 @@ export function BabciaApp() {
           )}
           {tab === "inbox" && (
             <>
-              {folders}
               <label className="hc-search">
                 <Icon name="search" />
                 <span className="sr-only">Szukaj</span>
@@ -362,12 +362,13 @@ export function BabciaApp() {
                   aria-label="Szukaj osoby albo słowa"
                 />
               </label>
+              {folders}
               {folder !== "sent" && (
                 <div className="hc-filters" role="group" aria-label="Filtry">
                   {FILTERS.map((f) => (
-                    <button key={f.id} className="pill" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
-                      <span className="pill__check">
-                        <Icon name="check" size={22} />
+                    <button key={f.id} className="hc-filter" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
+                      <span className="hc-filter__box" aria-hidden>
+                        <Icon name="check" size={18} />
                       </span>
                       {f.label}
                     </button>
@@ -481,4 +482,11 @@ export function BabciaApp() {
       </nav>
     </div>
   );
+}
+
+/** "2 nowe", "5 nowych" (Polish plural after a number). */
+function newWord(n: number): string {
+  const last = n % 10;
+  const lastTwo = n % 100;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "nowe" : "nowych";
 }
