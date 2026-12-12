@@ -10,13 +10,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "test:model": "vitest run --config vitest.smoke.config.ts"
+    "test:model": "vitest run --config vitest.smoke.config.ts",
+    "models": "node scripts/fetch-voice-models.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@huggingface/transformers": "^4.3.2",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sherpa-onnx-node": "1.13.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

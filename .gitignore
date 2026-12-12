@@ -10,3 +10,6 @@ next-env.d.ts
 !.env.example
 .DS_Store
 *.log
+
+# local speech models (npm run models)
+/models/

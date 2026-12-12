@@ -16,6 +16,7 @@ export function TopBar() {
   return (
     <header className="topbar">
       <Link href="/" className="topbar__brand">
+        <img src="/wnusio.png" alt="" width={36} height={36} decoding="async" />
         Wnusio
       </Link>
       <nav className="topbar__roles" aria-label="Widoki">

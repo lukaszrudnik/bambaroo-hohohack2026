@@ -9,6 +9,7 @@ import type { Channel, Draft } from "../../lib/types";
 import { api, ApiError } from "../../ui/api";
 import { longWhen } from "../../ui/format";
 import { Icon, MEDIUM_LABEL } from "../../ui/icons";
+import { startRecording, transcribe, useSpeaker, useVoiceStatus, type Recorder } from "../../ui/voice";
 import type { InboxMessage } from "./BabciaApp";
 
 type Turn = { key: string; role: "grandma" | "assistant"; text: string; cards: ExpandedCard[] };
@@ -59,11 +60,19 @@ export function Chat({
   const thread = useRef<HTMLDivElement>(null);
 
   // dictation
-  const [canDictate, setCanDictate] = useState(false);
-  const [listening, setListening] = useState(false);
+  const voice = useVoiceStatus();
+  const speaker = useSpeaker();
+  const [browserDictation, setBrowserDictation] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "listening" | "transcribing">("idle");
+  const listening = phase === "listening";
   const rec = useRef<Recognition | null>(null);
+  const recorder = useRef<Recorder | null>(null);
+  const bars = useRef<HTMLSpanElement>(null);
   const baseText = useRef("");
-  useEffect(() => setCanDictate(getRecognitionCtor() !== null), []);
+  useEffect(() => setBrowserDictation(getRecognitionCtor() !== null), []);
+  // Local Whisper on our server when it is reachable, otherwise the browser's recognition.
+  const serverStt = voice !== null && voice.stt !== "error";
+  const canDictate = serverStt || browserDictation;
 
   useEffect(() => {
     if (!ready) return;
@@ -97,6 +106,9 @@ export function Chat({
       const message = raw.trim();
       if (!message || pending) return;
       rec.current?.stop();
+      recorder.current?.cancel();
+      recorder.current = null;
+      setPhase("idle");
       setProblem(null);
       setText("");
       setTurns((t) => [...t, { key: nextKey(), role: "grandma", text: message, cards: [] }]);
@@ -136,9 +148,59 @@ export function Chat({
     });
   }
 
-  function toggleDictation() {
-    if (listening) {
-      rec.current?.stop();
+  function focusEnd() {
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
+
+  async function finishRecording() {
+    const r = recorder.current;
+    if (!r) return;
+    recorder.current = null;
+    setPhase("transcribing");
+    try {
+      const samples = await r.stop();
+      if (samples.length < 16_000 * 0.4) {
+        setProblem("Nic nie usłyszałem. Naciśnij „Mów” i powiedz jeszcze raz.");
+        return;
+      }
+      const heard = await transcribe(samples);
+      if (!heard) {
+        setProblem("Nic nie usłyszałem. Naciśnij „Mów” i powiedz jeszcze raz.");
+        return;
+      }
+      setText((t) => (t.trim() ? t.replace(/\s*$/, " ") : "") + heard);
+      focusEnd();
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : "Nie udało się rozpoznać mowy. Spróbuj jeszcze raz.");
+    } finally {
+      setPhase("idle");
+    }
+  }
+
+  async function toggleDictation() {
+    if (phase === "transcribing") return;
+    if (phase === "listening") {
+      if (recorder.current) await finishRecording();
+      else rec.current?.stop();
+      return;
+    }
+    setProblem(null);
+    speaker.stop();
+    if (serverStt && typeof navigator.mediaDevices?.getUserMedia === "function") {
+      try {
+        recorder.current = await startRecording(
+          (level) => bars.current?.style.setProperty("--level", level.toFixed(2)),
+          () => void finishRecording(),
+        );
+        setPhase("listening");
+      } catch {
+        setProblem("Przeglądarka nie pozwoliła użyć mikrofonu.");
+      }
       return;
     }
     const Ctor = getRecognitionCtor();
@@ -154,7 +216,7 @@ export function Chat({
       setText(baseText.current + heard.trimStart());
     };
     r.onend = () => {
-      setListening(false);
+      setPhase("idle");
       rec.current = null;
       input.current?.focus();
     };
@@ -162,9 +224,11 @@ export function Chat({
       if (e.error === "not-allowed") setProblem("Przeglądarka nie pozwoliła użyć mikrofonu.");
     };
     rec.current = r;
-    setListening(true);
+    setPhase("listening");
     r.start();
   }
+
+  useEffect(() => () => recorder.current?.cancel(), []);
 
   // auto-grow textarea
   useLayoutEffect(() => {
@@ -178,7 +242,10 @@ export function Chat({
 
   return (
     <div className="chat">
-      <h2 className="hc-title chat__title">Wnusio</h2>
+      <h2 className="hc-title chat__title">
+        <img src="/wnusio.png" alt="" width={52} height={52} decoding="async" />
+        Wnusio
+      </h2>
 
       <div className="chat__thread" ref={thread} aria-live="polite">
         {empty && (
@@ -202,6 +269,16 @@ export function Chat({
           ) : (
             <div key={t.key} className="chat__wnusio rise">
               <p>{t.text}</p>
+              {t.text && (
+                <button
+                  className="chat__speak"
+                  onClick={() => void speaker.speak(t.key, t.text)}
+                  aria-pressed={speaker.speakingId === t.key || speaker.loadingId === t.key}
+                >
+                  <Icon name={speaker.speakingId === t.key || speaker.loadingId === t.key ? "stop" : "speaker"} size={22} />
+                  {speaker.loadingId === t.key ? "Przygotowuję…" : speaker.speakingId === t.key ? "Zatrzymaj" : "Przeczytaj"}
+                </button>
+              )}
               {t.cards.map((c) =>
                 c.kind === "message" ? (
                   <MessageCard key={`m${c.message.id}`} card={c} onOpen={onOpenMessage} />
@@ -236,9 +313,19 @@ export function Chat({
           void send(text);
         }}
       >
+        {phase === "transcribing" && (
+          <p className="chat__listening" role="status">
+            <span className="typing" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+            Rozpoznaję…
+          </p>
+        )}
         {listening && (
-          <p className="chat__listening">
-            <span className="chat__bars" aria-hidden>
+          <p className="chat__listening" role="status">
+            <span className={`chat__bars${recorder.current ? " chat__bars--live" : ""}`} ref={bars} aria-hidden>
               <i />
               <i />
               <i />
@@ -277,7 +364,8 @@ export function Chat({
           <button
             type="button"
             className={`btn btn--wide ${listening ? "chat__mic--on" : "btn--second"}`}
-            onClick={toggleDictation}
+            onClick={() => void toggleDictation()}
+            disabled={phase === "transcribing"}
             aria-pressed={listening}
           >
             <Icon name={listening ? "stop" : "mic"} size={26} />
