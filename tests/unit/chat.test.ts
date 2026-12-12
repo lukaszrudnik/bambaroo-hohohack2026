@@ -93,6 +93,28 @@ describe("handleChat with the scripted attacker", () => {
 });
 
 describe("Claude chat agent (fake LLM)", () => {
+  it("'Odpisz' passes the answered message: context for the model and a default replyTo", async () => {
+    const llm = installFakeLlm([
+      fakeMessage([toolUse("create_draft", { recipientId: "m:biuro@parafia-sw-anny.test", body: "Będę" })], "tool_use"),
+      fakeMessage([text("Gotowe.")], "end_turn"),
+    ]);
+    await handleChat(babcia, "Odpisz Parafia św. Anny: będę", claudeChatAgent, "seed_parish");
+    expect(JSON.stringify(llm.requests[0].messages.at(-1))).toContain("odpowiedz_na");
+    expect(state.drafts[0]).toMatchObject({ to: "biuro@parafia-sw-anny.test", replyToMessageId: "seed_parish" });
+  });
+
+  it("a held message cannot be used as reply context", async () => {
+    const llm = installFakeLlm([fakeMessage([text("ok")], "end_turn")]);
+    await handleChat(babcia, "Odpisz", claudeChatAgent, "held1");
+    expect(JSON.stringify(llm.requests[0].messages.at(-1))).not.toContain("paczka@zly.test");
+  });
+
+  it("recipients carry their relation to the owner", async () => {
+    const llm = installFakeLlm([fakeMessage([text("ok")], "end_turn")]);
+    await handleChat(babcia, "Napisz do Agatki", claudeChatAgent);
+    expect(JSON.stringify(llm.requests[0].messages.at(-1))).toContain("wnuczka");
+  });
+
   it("search -> show -> reply, with recipients and hidden count in context", async () => {
     const llm = installFakeLlm([
       fakeMessage([toolUse("search_messages", { query: "rachunek prąd energia" })], "tool_use"),

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { allowedRecipients } from "../../lib/chat/recipients";
 import { REDACTED } from "../../lib/dlp";
-import { execute } from "../../lib/gate";
+import { draftChannels, execute } from "../../lib/gate";
 import { releaseMessage, reportMessage } from "../../lib/review";
 import type { State } from "../../lib/store";
-import type { Message, Session } from "../../lib/types";
+import type { Draft, Message, Session } from "../../lib/types";
 import { BLIK, IBAN, IBAN_COMPACT, addSession, loadFixture, setFlags } from "./helpers";
 
 let state: State;
@@ -96,6 +96,34 @@ describe("create_draft", () => {
     expect(v2.ok && v2.draft?.status).toBe("pending");
     const send = execute({ type: "send_draft", draftId: (v1 as { draft: { id: string } }).draft.id }, { kind: "grandma", session: babcia });
     expect(send).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("draft channel (poprawka #6)", () => {
+  it("a reply defaults to the channel of the answered message", () => {
+    state.messages.push({ ...state.messages[1], id: "agatka_sms", channel: "sms", fromAddress: "+48 600 100 200" } as Message);
+    const r = execute({ type: "create_draft", recipientId: "c:agatka:email", body: "Czekam", replyToMessageId: "agatka_sms" }, assistant());
+    expect(r.ok && r.draft).toMatchObject({ channel: "sms", to: "+48 600 100 200", recipientId: "c:agatka:sms" });
+  });
+
+  it("switching the channel creates a new version; the old one is superseded", () => {
+    const r = execute({ type: "create_draft", recipientId: "c:agatka:email", body: "Czekam" }, assistant());
+    const id = (r as { draft: { id: string } }).draft.id;
+    const sw = execute({ type: "change_draft_channel", draftId: id, channel: "sms" }, { kind: "grandma", session: babcia });
+    expect(sw.ok && sw.draft).toMatchObject({ channel: "sms", to: "+48 600 100 200", body: "Czekam", status: "pending" });
+    expect(state.drafts.find((d) => d.id === id)?.status).toBe("superseded");
+    expect(draftChannels(state, (sw as { draft: Draft }).draft)).toEqual(["sms", "email"]);
+  });
+
+  it("a correspondent has only one channel", () => {
+    const r = execute({ type: "create_draft", recipientId: "m:biuro@parafia-sw-anny.test", body: "Będę" }, assistant());
+    const draft = (r as { draft: Draft }).draft;
+    expect(draftChannels(state, draft)).toEqual(["email"]);
+    expect(execute({ type: "change_draft_channel", draftId: draft.id, channel: "sms" }, { kind: "grandma", session: babcia })).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("only the owner switches channels", () => {
+    expect(execute({ type: "change_draft_channel", draftId: "x", channel: "sms" }, assistant())).toMatchObject({ ok: false, status: 403 });
   });
 });
 

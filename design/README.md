@@ -1,6 +1,6 @@
 # Ekrany Wnusia
 
-Eksport ekranów z Figmy (PNG, skala 1:1). Kolory, typografię i komponenty opisuje `../IDENTYFIKACJA_WIZUALNA.md`, a różnice względem planu `../poprawki.md`.
+Eksport ekranów z Figmy (PNG, skala 1:1). Kolory, typografię i komponenty opisuje `../IDENTYFIKACJA_WIZUALNA.md`, a zachowanie widoków `../PLAN.md` (sekcja 1: „Widok babci”, „Karta wiadomości w panelu opiekunki”, „Tryby konta”).
 
 ## Babcia: wysoki kontrast (`babcia/`)
 

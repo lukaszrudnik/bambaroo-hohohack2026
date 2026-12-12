@@ -3,7 +3,8 @@
 
 import { flag } from "../config";
 import { getState, now } from "../store";
-import type { ChatCard, Draft, Message, Session } from "../types";
+import { draftChannels } from "../gate";
+import type { Channel, ChatCard, Draft, Message, Session } from "../types";
 import { getChatAgent, type ChatAgent } from "./agent";
 import { visibleToOwner } from "./recipients";
 import { ChatToolbox } from "./toolbox";
@@ -13,7 +14,7 @@ export type ExpandedCard =
       kind: "message";
       message: Pick<Message, "id" | "channel" | "fromAddress" | "fromName" | "subject" | "body" | "receivedAt" | "senderTrusted">;
     }
-  | { kind: "draft"; draft: Draft };
+  | { kind: "draft"; draft: Draft; channels: Channel[] };
 
 export type ChatResponse = { reply: string; cards: ExpandedCard[] };
 
@@ -42,15 +43,20 @@ export function expandCards(cards: ChatCard[]): ExpandedCard[] {
       });
     } else {
       const d = state.drafts.find((x) => x.id === card.draftId);
-      if (d) out.push({ kind: "draft", draft: d });
+      if (d) out.push({ kind: "draft", draft: d, channels: draftChannels(state, d) });
     }
   }
   return out;
 }
 
-export async function handleChat(session: Session, text: string, agent: ChatAgent = getChatAgent()): Promise<ChatResponse> {
+export async function handleChat(
+  session: Session,
+  text: string,
+  agent: ChatAgent = getChatAgent(),
+  replyToMessageId?: string,
+): Promise<ChatResponse> {
   const state = getState();
-  const tools = new ChatToolbox(state, session, text);
+  const tools = new ChatToolbox(state, session, text, replyToMessageId);
   let reply: string;
   try {
     reply = await agent.respond({ state, ownerName: state.account.ownerName, history: session.chat, text }, tools);

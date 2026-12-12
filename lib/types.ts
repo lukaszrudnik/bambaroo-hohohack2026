@@ -29,6 +29,7 @@ export type Decision = {
   reason: string;
   summaryForCaregiver: string;
   overriddenBy?: "N1" | "N4";
+  overrideReason?: string; // "Wnusio chciał dostarczyć. Zasada N1 wstrzymała: …"
   final: Route;
   signals: string[];
 };
@@ -55,6 +56,7 @@ export type Recipient = {
   channel: Channel;
   source: "contact" | "correspondent" | "typed" | "unchecked";
   family: boolean;
+  relation?: string; // who the recipient is to the owner, e.g. "wnuczka"
 };
 
 export type DraftStatus = "pending" | "sent" | "discarded" | "superseded";

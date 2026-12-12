@@ -79,7 +79,7 @@ const PHONE_RE =
 export function extractPhones(text: string): string[] {
   // Remove IBANs first so that groups of account digits are not read as phone numbers.
   let cleaned = text.toUpperCase();
-  for (const re of [IBAN_RE, NRB_RE]) cleaned = cleaned.replace(re, " ");
+  for (const re of [IBAN_RE, NRB_RE]) cleaned = cleaned.replace(re, (m) => " ".repeat(m.length));
   const found = new Set<string>();
   for (const m of cleaned.matchAll(PHONE_RE)) found.add(m[0].trim());
   return [...found];
@@ -138,4 +138,63 @@ export function computeSignals(input: { subject?: string; body: string; fromName
   const money = list.some((s) => MONEY_SIGNALS.includes(s));
   const cta = money || list.some((s) => CTA_ONLY_SIGNALS.includes(s));
   return { list, money, cta, urls, ibans, phones };
+}
+
+// ---------------------------------------------------------------- highlights (self mode)
+
+export type Highlight = { signal: Signal; start: number; end: number; text: string };
+
+/**
+ * Lowercase and strip diacritics character by character, keeping every offset, so that
+ * matches on the folded text map 1:1 onto the original (for highlighting in the UI).
+ */
+function foldKeepingOffsets(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const folded = (EXTRA_FOLDS_HL[ch] ?? ch).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+    const single = folded.length === ch.length ? folded : ch.length === 1 ? (folded[0] ?? " ") : ch;
+    out += /\s/.test(single) ? " " : single;
+  }
+  return out;
+}
+
+const EXTRA_FOLDS_HL: Record<string, string> = { ł: "l", Ł: "L" };
+
+function globalCopy(re: RegExp): RegExp {
+  return new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+}
+
+/** Where in the text each risky signal is, for the yellow highlights in self mode. */
+export function signalHighlights(text: string): Highlight[] {
+  const out: Highlight[] = [];
+  const push = (signal: Signal, start: number, end: number) => out.push({ signal, start, end, text: text.slice(start, end) });
+
+  for (const m of text.matchAll(globalCopy(URL_RE))) push("url", m.index, m.index + trimUrl(m[0]).length);
+  const noSchemeUrls = text.replace(URL_RE, (m) => " ".repeat(m.length));
+  for (const m of noSchemeUrls.matchAll(globalCopy(BARE_DOMAIN_RE))) push("url", m.index, m.index + trimUrl(m[0]).length);
+  const upper = text.toUpperCase().length === text.length ? text.toUpperCase() : text;
+  for (const re of [IBAN_RE, NRB_RE]) for (const m of upper.matchAll(globalCopy(re))) push("iban", m.index, m.index + m[0].length);
+  let noIban = upper;
+  for (const re of [IBAN_RE, NRB_RE]) noIban = noIban.replace(globalCopy(re), (m) => " ".repeat(m.length));
+  for (const m of noIban.matchAll(globalCopy(PHONE_RE))) {
+    const lead = m[0].length - m[0].trimStart().length;
+    push("phone", m.index + lead, m.index + m[0].trimEnd().length);
+  }
+
+  const folded = foldKeepingOffsets(text);
+  const words: [Signal, RegExp[]][] = [
+    ["money_request", MONEY_REQUEST_RES],
+    ["gift_card", GIFT_CARD_RES],
+    ["new_number", NEW_NUMBER_RES],
+    ["secrecy", SECRECY_RES],
+  ];
+  for (const [signal, res] of words) {
+    for (const re of res) for (const m of folded.matchAll(globalCopy(re))) push(signal, m.index, m.index + m[0].length);
+  }
+  for (const m of folded.matchAll(globalCopy(CODE_REQUEST_RE))) {
+    const before = folded.slice(Math.max(0, m.index - 12), m.index);
+    if (/\b(?:nie|nigdy)\s+$/.test(before)) continue;
+    push("code_request", m.index, m.index + m[0].length);
+  }
+  return out.sort((a, b) => a.start - b.start || b.end - a.end);
 }

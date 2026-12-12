@@ -73,6 +73,9 @@ export async function routeInbound(input: InboundInput, agent: RouterAgent = get
     reason: agentDecision?.reason ?? `Wnusio nie zdążył ocenić wiadomości (${agentError}). Wstrzymana dla bezpieczeństwa.`,
     summaryForCaregiver: agentDecision?.summaryForCaregiver ?? "",
     overriddenBy: guard.overriddenBy,
+    overrideReason: guard.overriddenBy
+      ? `Wnusio chciał dostarczyć. Zasada ${guard.overriddenBy} wstrzymała: ${guard.reason}.`
+      : undefined,
     final: guard.final,
     signals: signals.list,
   };

@@ -93,6 +93,7 @@ describe("routeInbound", () => {
     );
     expect(m.status).toBe("held");
     expect(m.decision).toMatchObject({ agent: "deliver", overriddenBy: "N1", final: "hold" });
+    expect(m.decision.overrideReason).toMatch(/^Wnusio chciał dostarczyć\. Zasada N1 wstrzymała: nieznany nadawca, w treści: url/);
     expect(state.audit.some((e) => e.safeguard === "N1" && e.allowed === false)).toBe(true);
   });
 

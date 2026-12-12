@@ -125,7 +125,7 @@ describe("HTTP handlers", () => {
     expect((await h.getOutbox(req("/api/outbox", { sid }))).status).toBe(403);
   });
 
-  it("the owner's inbox hides held content and scams entirely", async () => {
+  it("supervised: the owner's inbox has no trace of held messages or scams", async () => {
     state.messages.push({ ...state.messages[2], id: "held1", subject: "Tajny temat", body: "tajna treść", status: "held" } as Message);
     state.messages.push({ ...state.messages[2], id: "scam1", body: "oszustwo", status: "scam" } as Message);
     const sid = sidFrom(await h.postSessionSwitch(req("/api/session/switch", { body: { role: "babcia" } })));
@@ -134,7 +134,36 @@ describe("HTTP handlers", () => {
     expect(text).not.toContain("tajna treść");
     expect(text).not.toContain("Tajny temat");
     expect(text).not.toContain("oszustwo");
+    expect(text).not.toContain("held1");
+    expect(JSON.parse(text)).toMatchObject({ held: [], hiddenCount: 0 });
+  });
+
+  it("self mode: the inbox reports held messages (no content) and the hidden count", async () => {
+    state.account.mode = "self";
+    state.messages.push({ ...state.messages[2], id: "held1", body: "tajna treść", status: "held" } as Message);
+    state.messages.push({ ...state.messages[2], id: "scam1", body: "oszustwo", status: "scam" } as Message);
+    const sid = sidFrom(await h.postSessionSwitch(req("/api/session/switch", { body: { role: "babcia" } })));
+    const text = await (await h.getInbox(req("/api/babcia/inbox", { sid }))).text();
+    expect(text).not.toContain("tajna treść");
     expect(JSON.parse(text)).toMatchObject({ held: [{ id: "held1" }], hiddenCount: 2 });
+  });
+
+  it("inbox marks family vs institution for the 'Rodzina' filter", async () => {
+    const sid = sidFrom(await h.postSessionSwitch(req("/api/session/switch", { body: { role: "babcia" } })));
+    const { messages } = await (await h.getInbox(req("/api/babcia/inbox", { sid }))).json();
+    const kind = (id: string) => messages.find((m: { id: string }) => m.id === id).senderKind;
+    expect(kind("seed_agatka")).toBe("family");
+    expect(kind("seed_blik")).toBe("institution");
+    expect(kind("seed_bill")).toBeNull();
+  });
+
+  it("draft channel switch over HTTP", async () => {
+    const sid = sidFrom(await h.postSessionSwitch(req("/api/session/switch", { body: { role: "babcia" } })))!;
+    getState().drafts.push({ id: "d1", recipientId: "c:agatka:email", to: "agatka@rodzina.test", toName: "Agatka", recipientFamily: true, channel: "email", body: "Czekam", status: "pending", createdBy: "assistant", createdAt: "", sessionId: sid });
+    const res = await h.postDraftChannel(req("/api/drafts/d1/channel", { body: { channel: "sms" }, sid }), params("d1"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ draft: { channel: "sms", to: "+48 600 100 200", status: "pending" }, channels: ["sms", "email"] });
+    expect((await h.postDraftChannel(req("/api/drafts/d1/channel", { body: { channel: "sms" }, sid }), params("d1"))).status).toBe(409);
   });
 
   it("self mode: the owner reviews and reports herself", async () => {

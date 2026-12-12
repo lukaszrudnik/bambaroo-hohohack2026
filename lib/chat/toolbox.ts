@@ -41,13 +41,17 @@ function searchTokens(query: string): string[] {
 export class ChatToolbox {
   readonly cards: ChatCard[] = [];
   readonly recipients: Recipient[];
+  /** The message the owner is answering ("Odpisz" in the UI), if it is visible to her. */
+  readonly replyTo: Message | undefined;
 
   constructor(
     private readonly state: State,
     readonly session: Session | undefined,
     readonly currentText: string,
+    replyToMessageId?: string,
   ) {
     this.recipients = allowedRecipients(state, session, currentText);
+    this.replyTo = replyToMessageId ? this.pool().find((m) => m.id === replyToMessageId) : undefined;
   }
 
   /** N7: the chat only ever sees messages delivered to the owner. */
@@ -120,8 +124,12 @@ export class ChatToolbox {
   }
 
   createDraft(input: { recipientId: string; subject?: string; body: string; replyToMessageId?: string }): GateResult {
+    const replyToMessageId = input.replyToMessageId ?? this.replyTo?.id;
     return this.afterGate(
-      execute({ type: "create_draft", ...input }, { kind: "assistant", session: this.session, currentText: this.currentText }),
+      execute(
+        { type: "create_draft", ...input, replyToMessageId },
+        { kind: "assistant", session: this.session, currentText: this.currentText },
+      ),
     );
   }
 

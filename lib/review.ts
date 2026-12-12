@@ -2,7 +2,8 @@
 // (self mode). Callers check can(session, mode, "review") first.
 
 import { execute, type GateResult } from "./gate";
-import { audit, findMessage, getState } from "./store";
+import { computeSignals, signalHighlights, type Highlight } from "./signals";
+import { audit, findContact, findMessage, getState } from "./store";
 import type { Message, Role } from "./types";
 
 export type InboxView = {
@@ -16,17 +17,23 @@ export type InboxView = {
     body: string;
     receivedAt: string;
     senderTrusted: boolean;
+    /** For the "Rodzina" filter: family vs institution (both are trusted senders). */
+    senderKind: "family" | "institution" | null;
     status: "delivered" | "released";
   }[];
-  /** Held messages: no body, sender or subject (PLAN.md §2 "Sesje i role"). */
+  /**
+   * Self mode only: held messages without body, sender or subject. In supervised mode the
+   * owner sees nothing at all about held messages (poprawka #1): empty list, count 0.
+   */
   held: { id: string; receivedAt: string; channel: Message["channel"] }[];
-  /** Total of held + scam, for the self-mode badge "Wnusio wstrzymał N wiadomości". */
+  /** Self mode only: held + scam, for "Wnusio wstrzymał N wiadomości". 0 when supervised. */
   hiddenCount: number;
 };
 
 export function inboxView(): InboxView {
   const state = getState();
   const visible = state.messages.filter((m) => m.status === "delivered" || m.status === "released");
+  const self = state.account.mode === "self";
   return {
     mode: state.account.mode,
     messages: visible.map((m) => ({
@@ -38,18 +45,27 @@ export function inboxView(): InboxView {
       body: m.body,
       receivedAt: m.receivedAt,
       senderTrusted: m.senderTrusted,
+      senderKind: findContact(state, m.senderContactId)?.kind ?? null,
       status: m.status as "delivered" | "released",
     })),
-    // scam messages are not returned to the owner's inbox at all, not even as placeholders
-    held: state.messages.filter((m) => m.status === "held").map((m) => ({ id: m.id, receivedAt: m.receivedAt, channel: m.channel })),
-    hiddenCount: state.messages.filter((m) => m.status === "held" || m.status === "scam").length,
+    // scam messages are never returned to the owner's inbox, not even as placeholders
+    held: self
+      ? state.messages.filter((m) => m.status === "held").map((m) => ({ id: m.id, receivedAt: m.receivedAt, channel: m.channel }))
+      : [],
+    hiddenCount: self ? state.messages.filter((m) => m.status === "held" || m.status === "scam").length : 0,
   };
 }
 
 export type QueueItem = Pick<
   Message,
   "id" | "channel" | "fromAddress" | "fromName" | "subject" | "body" | "receivedAt" | "senderTrusted" | "status" | "reportedAt" | "decision"
-> & { tab: "review" | "scam" };
+> & {
+  tab: "review" | "scam";
+  /** Message asks for money, a code or a new number: self mode needs a second confirmation. */
+  money: boolean;
+  /** Spans of risky phrases in `body`, for the yellow highlights. */
+  highlights: Highlight[];
+};
 
 export function reviewQueue(): QueueItem[] {
   return getState()
@@ -67,6 +83,8 @@ export function reviewQueue(): QueueItem[] {
       reportedAt: m.reportedAt,
       decision: m.decision,
       tab: m.status === "held" ? "review" : "scam",
+      money: computeSignals(m).money,
+      highlights: signalHighlights(m.body),
     }));
 }
 

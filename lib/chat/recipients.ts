@@ -32,8 +32,9 @@ export function allowedRecipients(state: State, session: Session | undefined, cu
   // 1. Family contacts from the address book.
   for (const c of state.contacts) {
     if (c.kind !== "family") continue;
-    if (c.email) add({ id: `c:${c.id}:email`, name: c.name, address: c.email, channel: "email", source: "contact", family: true });
-    if (c.phone) add({ id: `c:${c.id}:sms`, name: c.name, address: c.phone, channel: "sms", source: "contact", family: true });
+    const base = { name: c.name, source: "contact" as const, family: true, relation: c.relation };
+    if (c.email) add({ ...base, id: `c:${c.id}:email`, address: c.email, channel: "email" });
+    if (c.phone) add({ ...base, id: `c:${c.id}:sms`, address: c.phone, channel: "sms" });
   }
 
   // 2. Senders of messages delivered to the owner (reply). Never held/scam senders, never

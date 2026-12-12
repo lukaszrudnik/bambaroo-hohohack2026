@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeAddress, normalizeText } from "../../lib/normalize";
-import { computeSignals, extractIbans, extractPhones, extractUrls } from "../../lib/signals";
+import { computeSignals, extractIbans, extractPhones, extractUrls, signalHighlights } from "../../lib/signals";
 import { IBAN, IBAN_COMPACT } from "./helpers";
 
 const sig = (body: string, subject?: string) => computeSignals({ body, subject });
@@ -82,5 +82,22 @@ describe("call to action (Z1 / N1)", () => {
   });
   it("looks at the subject too", () => {
     expect(sig("treść", "Odbierz: www.dopłata.pl").list).toContain("url");
+  });
+});
+
+describe("highlights (self mode, poprawka #10)", () => {
+  it("returns spans on the original text, diacritics included", () => {
+    const body = `Babciu, zmieniłam numer! Pilnie wyślij mi kod BLIK albo przelej na ${IBAN}, http://x.scam`;
+    const hl = signalHighlights(body);
+    const bySignal = (s: string) => hl.filter((h) => h.signal === s).map((h) => h.text);
+    expect(bySignal("new_number")).toEqual(["zmieniłam numer"]);
+    expect(bySignal("code_request")[0]).toMatch(/^wyślij mi kod BLIK/);
+    expect(bySignal("iban")).toEqual([IBAN]);
+    expect(bySignal("url")).toEqual(["http://x.scam"]);
+    for (const h of hl) expect(body.slice(h.start, h.end)).toBe(h.text);
+  });
+  it("phone numbers and no false spans in a harmless text", () => {
+    expect(signalHighlights("zadzwoń pod 22 123 45 67").map((h) => h.text)).toEqual(["22 123 45 67"]);
+    expect(signalHighlights("Twój kod BLIK: 482913. Nie podawaj go nikomu.")).toEqual([]);
   });
 });

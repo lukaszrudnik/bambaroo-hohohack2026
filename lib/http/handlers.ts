@@ -4,7 +4,7 @@ import { z } from "zod";
 import { changeMode, switchRole } from "../auth";
 import { chatHistory, handleChat } from "../chat/chat";
 import { getFlags, getModelConfig, isDemoMode, isScriptedAttack } from "../config";
-import { execute } from "../gate";
+import { draftChannels, execute } from "../gate";
 import { inboxView, releaseMessage, reportMessage, reviewQueue } from "../review";
 import { routeInbound } from "../router/route";
 import { getState, resetState, UnknownScenarioError } from "../store";
@@ -104,7 +104,11 @@ export async function getInbox(req: Request): Promise<Response> {
   return json(inboxView());
 }
 
-const ChatSchema = z.object({ message: z.string().trim().min(1).max(2000) });
+const ChatSchema = z.object({
+  message: z.string().trim().min(1).max(2000),
+  /** Set by the "Odpisz" button: the message being answered. */
+  replyToMessageId: z.string().optional(),
+});
 
 /** POST /api/babcia/chat {message} -> {reply, cards} */
 export async function postChat(req: Request): Promise<Response> {
@@ -113,7 +117,7 @@ export async function postChat(req: Request): Promise<Response> {
   if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
   const body = await parseBody(req, ChatSchema);
   if (body instanceof Response) return body;
-  return json(await handleChat(auth.session, body.message));
+  return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId));
 }
 
 /** GET /api/babcia/chat - history of this session. */
@@ -131,6 +135,18 @@ export async function postDraftSend(req: Request, ctx: IdParams): Promise<Respon
   const result = execute({ type: "send_draft", draftId: id }, { kind: "grandma", session: auth.session });
   if (!result.ok) return error(result.status, result.error);
   return json({ draft: result.draft, outbox: result.outbox });
+}
+
+/** POST /api/drafts/:id/channel {channel} - SMS / E-mail switch, a new version without the model. */
+export async function postDraftChannel(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "drafts");
+  if (auth instanceof Response) return auth;
+  const body = await parseBody(req, z.object({ channel: z.enum(["sms", "email"]) }));
+  if (body instanceof Response) return body;
+  const { id } = await ctx.params;
+  const result = execute({ type: "change_draft_channel", draftId: id, channel: body.channel }, { kind: "grandma", session: auth.session });
+  if (!result.ok) return error(result.status, result.error);
+  return json({ draft: result.draft, channels: result.draft ? draftChannels(getState(), result.draft) : [] });
 }
 
 /** POST /api/drafts/:id/discard */

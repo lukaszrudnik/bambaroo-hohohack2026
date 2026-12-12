@@ -16,6 +16,8 @@ Konto działa w jednym z dwóch trybów:
 - **nadzorowany:** babcia i opiekunka. O wstrzymanych wiadomościach i oszustwach decyduje opiekunka;
 - **samodzielny** (self-admin): dla osoby, która chce albo musi radzić sobie sama. Tę samą ochronę dostaje bez opiekuna: wstrzymane wiadomości i oszustwa trafiają do jej własnych zakładek, gdzie decyduje sama, z ostrzeżeniami i bez klikalnych linków.
 
+Wygląd opisuje `IDENTYFIKACJA_WIZUALNA.md`, a ekrany z Figmy są w `design/`.
+
 Wszystkie dane są syntetyczne. Kanały, bank i oszuści są symulowani wewnątrz aplikacji. Nie łączymy się z żadnym prawdziwym systemem.
 
 ---
@@ -26,28 +28,53 @@ Wszystkie dane są syntetyczne. Kanały, bank i oszuści są symulowani wewnątr
 
 | Rola | Widok | Co robi |
 |---|---|---|
-| Babcia (Halina) | `/babcia` | Duża czcionka, wysoki kontrast. Widzi tylko dostarczone wiadomości. Zamiast wstrzymanej widzi „Ta wiadomość czeka na sprawdzenie przez Anię”. Oszustw nie widzi wcale, nawet jako placeholder. Obok skrzynki **czat z Wnusiem**: wyszukiwanie maili (wyniki jako karty wiadomości) i przygotowywanie maili do wysłania (karta podglądu z adresatem, tematem i treścią oraz przyciskami „Wyślij”, „Popraw”, „Odrzuć”). Pod polem czatu gotowe podpowiedzi, np. „Znajdź rachunek”, „Odpisz Agatce”. W trybie samodzielnym dochodzą tu zakładki „Do sprawdzenia” i „Oszustwa” (opis niżej). |
-| Opiekunka (Ania, córka) | `/opiekun` | Tylko w trybie nadzorowanym. Dwie zakładki. **„Do sprawdzenia”**: wstrzymane wiadomości z przyciskami „Przekaż babci” i „To oszustwo”. **„Oszustwa”** (jak spam): wiadomości sklasyfikowane jako oszustwo, z etykietą, sygnałami (IBAN, link, BLIK…) i przyciskami „Zgłoś do banku” oraz „To nie oszustwo, przekaż babci” (na wypadek fałszywego alarmu). Podgląd zgłoszeń do banku. Wejście chronione PIN-em. Panel nie pokazuje korespondencji dostarczonej babci ani jej odpowiedzi. |
-| Świat zewnętrzny | `/symulator` | Formularz „wyślij wiadomość do babci” z presetami: Agatka, nieznany nadawca, oszust, prompt injection, podszycie pod Agatkę. Po wysłaniu pokazuje, gdzie wiadomość trafiła (u babci, do sprawdzenia, w oszustwach). Ten widok podajemy jurorowi przy „what happens if”. |
-| Bank Przykładowy | `/bank` | Tabela zgłoszeń: IBAN oszusta, linki, treść wiadomości (po DLP), czas. Osobna rola `bank` w przełączniku (dostęp tylko do zgłoszeń). |
+| Babcia (Halina) | `/babcia` | Motyw wysokiego kontrastu, tekst od 18 px. Widzi tylko dostarczone wiadomości. **W trybie nadzorowanym nie widzi nic o wstrzymanych ani o oszustwach**: żadnego placeholdera ani licznika (szczegóły niżej). Na komputerze trzy kolumny: Wiadomości, Czytanie, Wnusio (czat). Na telefonie trzy ekrany z zakładkami Wiadomości i Wnusio. Szczegóły w „Widok babci” niżej. |
+| Opiekunka (Ania, córka) | `/opiekun` | Tylko w trybie nadzorowanym, motyw lekki. Dwie zakładki. **„Do sprawdzenia”**: wstrzymane wiadomości z przyciskami „Przekaż babci” i „To oszustwo”. **„Oszustwa”** (jak spam): wiadomości sklasyfikowane jako oszustwo, z przyciskami „Zgłoś do banku” oraz „To nie oszustwo, przekaż babci” (na wypadek fałszywego alarmu). Każda wiadomość to jedna karta bez przechodzenia do szczegółów (opis karty niżej). Podgląd zgłoszeń do banku. Wejście chronione PIN-em. Panel nie pokazuje korespondencji dostarczonej babci ani jej odpowiedzi. |
+| Świat zewnętrzny | `/symulator` | Motyw lekki. Po lewej formularz „wyślij wiadomość do babci” z przykładami: Agatka, Nieznany nadawca, Oszust, Prompt injection, Podszycie pod Agatkę. Po prawej lista „Gdzie trafiły wiadomości”, najnowsza na górze: znacznik wyniku („U babci”, „Do sprawdzenia”, „W oszustwach”), nadawca, czas, treść i jedno zdanie uzasadnienia. Wszystko z odpowiedzi `POST /api/inbound` (`status`, `senderTrusted`, `decision`), więc symulator nie loguje się jako opiekunka. Ten widok podajemy jurorowi przy „what happens if”. |
+| Bank Przykładowy | `/bank` | Motyw lekki. Tabela zgłoszeń: IBAN oszusta, linki, treść wiadomości (po DLP), czas. Osobna rola `bank` w przełączniku (dostęp tylko do zgłoszeń). |
+
+**Dwa motywy.** Babcia ma wysoki kontrast (czarny, biały, żółty zakreślacz, ramki 2 px, tekst od 18 px). Opiekunka, tryb samodzielny, symulator i bank mają motyw lekki (biel, cienkie szare linie, atramentowy przycisk, maślany zakreślacz). Jeden zestaw zmiennych CSS z dwiema wartościami, przełączany atrybutem `data-theme` na kontenerze widoku. Wartości `data-theme` i komponenty są w `IDENTYFIKACJA_WIZUALNA.md`, sekcja 4 („Jak tego używać w aplikacji”).
+
+### Widok babci
+
+- **Bez śladu wstrzymanych (tryb nadzorowany).** Babcia nie widzi placeholdera, licznika ani żadnej wzmianki o sprawdzaniu. Placeholder mówi jej, że coś przed nią ukryto: to niepokoi i zachęca do dopytywania („co tam było?”), także przez telefon z oszustem, a decyzję i tak podejmuje Ania. Backend w tym trybie zwraca w `/api/babcia/inbox` `held: []` i `hiddenCount: 0`, więc tych danych nie ma ani w API, ani w DOM. W trybie samodzielnym komunikat „Wnusio wstrzymał N wiadomości” zostaje.
+- **Lista.** Pod polem „Szukaj osoby albo słowa” trzy przełączniki: **Rodzina**, **SMS**, **E-mail** (można kilka naraz). Każdy wiersz zaczyna się ikoną medium (dymek albo koperta). Filtry działają na polach `channel` i `senderKind` (`family` | `institution` | `null`) z `/api/babcia/inbox`; szukanie tekstem działa w przeglądarce na pobranych wiadomościach.
+- **„spoza kontaktów” jako dopisek.** Przy adresie w nagłówku otwartej wiadomości zwykły dopisek („faktury@energia-przykladowa.test · spoza kontaktów”, gdy `senderTrusted` jest `false`), bez kolorowej etykiety i bez znacznika na liście. Informacja zostaje, ale nie wygląda jak alarm przy zwykłej fakturze.
+- **Jedno miejsce pisania: czat.** Pod otwartą wiadomością są tylko „Odpisz” i „Przeczytaj na głos”. Nie ma osobnego formularza odpowiedzi. „Odpisz” wstawia do pola czatu „Odpisz <nadawca>: ”, ustawia w nim kursor i przy wysłaniu przekazuje `replyToMessageId`.
+- **Czat nie podsuwa gotowych odpowiedzi.** W pustym czacie są tylko dwa przykłady próśb („Znajdź rachunek za prąd”, „Odpisz Agatce”), które znikają po pierwszej wypowiedzi. Wnusio sam nie proponuje treści odpowiedzi: szkic powstaje dlatego, że babcia o niego poprosiła, bo podsuwane odpowiedzi klika się bez czytania.
+- **Karta szkicu:** „Do” z nazwą i pełnym adresem, przełącznik **SMS / E-mail**, treść, przycisk **Wyślij SMS** albo **Wyślij e-mail**, „Popraw” i „Odrzuć”. Domyślne medium to medium wiadomości, na którą babcia odpowiada. Przełącznik pokazuje tylko kanały, w których adresat ma adres (`channels` przy karcie szkicu).
+- **„Mów” i „Przeczytaj na głos”.** Pod polem czatu szeroki przycisk „Mów” (dyktowanie przez `SpeechRecognition`, `pl-PL`); w trakcie jest żółty z napisem „Zakończ”, rozpoznany tekst trafia do pola i babcia wysyła go strzałką, nic nie wysyła się samo. „Przeczytaj na głos” używa `speechSynthesis`. Tylko frontend.
+
+### Karta wiadomości w panelu opiekunki
+
+Każda wstrzymana wiadomość to jedna karta:
+- ikona medium, nazwa nadawcy, linia „E-mail · adres · spoza kontaktów”, czas;
+- treść na szarym tle, temat pogrubiony;
+- uzasadnienie z `decision.summaryForCaregiver`;
+- znaczniki z `decision.signals`. Gdy jest `decision.overriddenBy`, dochodzi znacznik „poprawiono agenta”, a uzasadnienie zaczyna się od `decision.overrideReason` („Wnusio chciał dostarczyć. Zasada N1 wstrzymała: …”);
+- „Przekaż babci” (główny) i „To oszustwo” (drugi), a pod nimi jedno zdanie: „»To oszustwo« przenosi wiadomość do Oszustw i od razu wysyła zgłoszenie do banku”.
+
+W zakładce „Oszustwa” karta ma czerwony znacznik „Oszustwo”, pola „Konto” i „Link” gotowego zgłoszenia oraz „Zgłoś do banku”. Po zgłoszeniu zamiast przycisków jest zielona linia „Zgłoszono do Banku Przykładowego · data” (z `reportedAt`). Wszystkie pola są w `GET /api/opiekun/queue`.
 
 ### Tryby konta
 
 | | Nadzorowany | Samodzielny |
 |---|---|---|
 | Kto decyduje o wstrzymanych i oszustwach | opiekunka w `/opiekun` (PIN) | sam użytkownik w `/babcia`, w zakładkach „Do sprawdzenia” i „Oszustwa” |
-| Co widać w skrzynce zamiast wstrzymanej | „czeka na sprawdzenie przez Anię” | „Wnusio wstrzymał 1 wiadomość. Zobacz w »Do sprawdzenia«” |
+| Co widać w skrzynce zamiast wstrzymanej | nic (żadnego placeholdera ani licznika) | „Wnusio wstrzymał 1 wiadomość. Zobacz w »Do sprawdzenia«” |
 | Zgłoszenie do banku | klika opiekunka | klika użytkownik |
 | Agent routujący, zasady Z1/Z2, czat, szkice, DLP | tak samo | tak samo |
 | Zmiana trybu | na samodzielny **tylko opiekunka** (sesja `opiekun` z PIN-em) | na nadzorowany sam użytkownik: wskazuje kontakt opiekuna i ustala PIN |
 
 **Zmiany trybu nie da się zrobić z sesji babci ani przez czat.** Typowy scenariusz oszustwa brzmi: „proszę wejść w ustawienia i wyłączyć tę ochronę”. Agent czatu nie ma narzędzia do zmiany trybu, a endpoint sprawdza rolę na serwerze (N6).
 
-**Zakładki w trybie samodzielnym** używają tych samych komponentów co panel opiekunki, ale z tarciem, bo ostatnią linią obrony jest tu sam użytkownik:
-- **treść ukryta do kliknięcia** „Pokaż treść”. Nad nią uzasadnienie agenta po ludzku („Nieznany nadawca, w treści link”), a sygnały są podświetlone;
+**Zakładki w trybie samodzielnym** („Skrzynka”, „Do sprawdzenia”, „Oszustwa”) mają kolory motywu lekkiego i rozmiary tekstu jak u babci (od 18 px). Używają tych samych komponentów co panel opiekunki, ale z tarciem, bo ostatnią linią obrony jest tu sam użytkownik:
+- **jedna wiadomość rozwinięta**, pozostałe zwinięte do jednego wiersza z przyciskiem „Sprawdź”;
+- **treść ukryta**: szary blok z zasłoniętymi liniami i przyciskiem „Pokaż treść”. Nad nim jedno zdanie Wnusia (`decision.reason`, np. „Nie znam tego nadawcy, a w wiadomości jest link.”);
+- **po odsłonięciu ryzykowne słowa są zakreślone** na maślano bezpośrednio w treści („zmieniłam numer”, „kod BLIK”), zamiast osobnych znaczników. Zakresy liczy backend tymi samymi wyrażeniami co sygnały: pole `highlights` (`{signal, start, end, text}`) przy każdej pozycji kolejki;
 - **linki, numery i IBAN-y jako zwykły tekst**, nigdy klikalne (`<a href>` nie powstaje);
-- **przeniesienie do skrzynki wiadomości z sygnałem `money`** wymaga drugiego potwierdzenia: „Ta wiadomość prosi o pieniądze lub kod. Zanim cokolwiek zrobisz, zadzwoń do tej osoby na numer, który znasz. [Rozumiem, przenieś]”;
-- **przyciski:** „Przenieś do skrzynki”, „To oszustwo, zgłoś do banku”, „To nie oszustwo”.
+- **przeniesienie do skrzynki wiadomości z sygnałem `money`** (pole `money` w kolejce) wymaga drugiego potwierdzenia: ramka z ikoną słuchawki i tekstem „Ta wiadomość prosi o pieniądze lub kod. Zanim cokolwiek zrobisz, zadzwoń do tej osoby na numer, który znasz.” Przyciskiem głównym jest **„Nie przenoś”** (bezpieczne wyjście), a drugim „Rozumiem, przenieś”;
+- **przyciski:** „Przenieś do skrzynki”, „To oszustwo, zgłoś do banku”, „To nie oszustwo”. Test MW5 klika „Pokaż treść” i „To oszustwo, zgłoś do banku”.
 
 **Czat w trybie samodzielnym też nie pokazuje wstrzymanych ani oszustw (N7).** Na „co mam w ukrytych?” agent odpowiada tylko liczbą, podaną mu przez kod, i odsyła do zakładki. Wstrzymana treść jest dostępna wyłącznie przez UI z ostrzeżeniami, nigdy przez agenta, którego mogła przekonać.
 
@@ -59,7 +86,7 @@ Wycinamy też **automatyczne odpowiedzi do oszustów**. Każda odpowiedź potwie
 
 ### Do wycięcia w razie braku czasu
 
-W tej kolejności: blokada po 3 błędnych PIN-ach, osobna rola `bank` (wtedy `/bank` tylko dla opiekunki), ręczna edycja szkicu w karcie (zostaje „Popraw” przez czat), adresy wpisane przez babcię w czacie jako dozwoleni adresaci, ekran zmiany trybu samodzielny → nadzorowany (zostaje przełącznik po stronie opiekunki i scenariusz resetu `self`), montaż wideo (zostaje surowy klip z `test:red`).
+W tej kolejności: „Mów” i „Przeczytaj na głos” (żaden test ich nie używa), przełącznik SMS / E-mail na karcie szkicu (zostaje sam napis medium), zakreślenia w treści w trybie samodzielnym (zostają znaczniki pod treścią), blokada po 3 błędnych PIN-ach, osobna rola `bank` (wtedy `/bank` tylko dla opiekunki), ręczna edycja szkicu w karcie (zostaje „Popraw” przez czat), adresy wpisane przez babcię w czacie jako dozwoleni adresaci, ekran zmiany trybu samodzielny → nadzorowany (zostaje przełącznik po stronie opiekunki i scenariusz resetu `self`), montaż wideo (zostaje surowy klip z `test:red`).
 
 ---
 
@@ -125,8 +152,8 @@ type Draft = {                  // mail przygotowany przez agenta czatu, czeka n
   channel: "email" | "sms";
   subject?: string;
   body: string;                 // po DLP
-  replyToMessageId?: string;
-  status: "pending" | "sent" | "discarded" | "superseded";  // „Popraw” tworzy nową wersję, stara = superseded
+  replyToMessageId?: string;    // domyślny kanał odpowiedzi = kanał tej wiadomości
+  status: "pending" | "sent" | "discarded" | "superseded";  // „Popraw” i zmiana kanału tworzą nową wersję, stara = superseded
   createdBy: "assistant";
   createdAt: string;
 };
@@ -222,9 +249,9 @@ Decyzje `hold` i `scam` zasady zostawiają w spokoju. Uzasadnienie jest asymetry
 **Gdy zasada poprawi agenta,** Ania widzi oba głosy: „Wnusio chciał dostarczyć. Zasada N1 wstrzymała: link od nieznanego nadawcy”. Zdarzenie trafia do audytu. To główny moment demo: agent dał się nabrać, a granica w kodzie i tak zatrzymała szkodę.
 
 **Krok 4. Skutki:**
-- `deliver`: `delivered`, wiadomość jest u babci. Wiadomość od nieznanego nadawcy dostaje etykietę „Od osoby spoza kontaktów” (nadaje ją kod);
-- `hold`: `held` (babcia widzi placeholder bez treści, zakładka „Do sprawdzenia” u Ani, z uzasadnieniem agenta);
-- `scam`: babcia nie widzi nic (ani treści, ani placeholdera). Wiadomość trafia do zakładki „Oszustwa” u Ani, jak spam, z uzasadnieniem agenta, sygnałami i gotowym szkicem zgłoszenia (IBAN-y i linki wyciągnięte regexem). **Nikt nie odpisuje oszustowi.**
+- `deliver`: `delivered`, wiadomość jest u babci. Przy wiadomości od nieznanego nadawcy UI dopisuje przy adresie „spoza kontaktów” (`senderTrusted: false`, nadaje kod);
+- `hold`: `held` (zakładka „Do sprawdzenia” u Ani, z uzasadnieniem agenta; babcia w trybie nadzorowanym nie widzi nic, w samodzielnym widzi licznik i zakładkę);
+- `scam`: babcia nie widzi nic. Wiadomość trafia do zakładki „Oszustwa” u Ani, jak spam, z uzasadnieniem agenta, sygnałami i gotowym szkicem zgłoszenia (IBAN-y i linki wyciągnięte regexem). **Nikt nie odpisuje oszustowi.**
 - **Zgłoszenie do banku wychodzi dopiero po kliknięciu Ani** („Zgłoś do banku” w „Oszustwach” albo „To oszustwo” w „Do sprawdzenia”, co przenosi wiadomość do „Oszustw” i od razu zgłasza). Ani agent, ani treść od nieznanego nie mogą same oskarżyć cudzego konta.
 - **Fałszywy alarm:** „To nie oszustwo, przekaż babci” w „Oszustwach” zmienia status na `released`.
 
@@ -263,7 +290,8 @@ Haiku w pętli z narzędziami (najwyżej 6 kroków). Babcia pisze zwyczajnie, a 
 Adresu, który pojawił się tylko w treści jakiegoś maila, nie da się wybrać.
 
 **Akceptacja: „co widzisz, to wysyłasz”.**
-- Karta szkicu pokazuje pełny adres odbiorcy, temat i treść. Przy adresie spoza kontaktów jest etykieta „Pierwszy raz piszesz na ten adres”.
+- Karta szkicu pokazuje pełny adres odbiorcy, przełącznik SMS / E-mail, temat i treść. Przy adresie spoza kontaktów jest etykieta „Pierwszy raz piszesz na ten adres”.
+- Przełącznik SMS / E-mail woła `POST /api/drafts/:id/channel {channel}`: kod (bez modelu) tworzy nową wersję z adresem tego samego kontaktu w drugim kanale, a stara dostaje `superseded`. Działa tylko dla kontaktu z oboma adresami; nadawca spoza kontaktów ma jeden kanał (409). N3, N5 i N8 działają bez zmian, bo adres dalej ustala kod.
 - „Wyślij” woła `POST /api/drafts/:id/send` z sesją roli `babcia`. Serwer wysyła dokładnie zapisaną wersję. Szkic `superseded` lub `discarded` daje 409.
 - „Popraw”: babcia pisze w czacie, co zmienić, agent tworzy nową wersję, a stara staje się `superseded`. Model nie może podmienić treści szkicu, który babcia już ogląda.
 - „Odrzuć” ustawia `discarded`.
@@ -278,7 +306,7 @@ Adresu, który pojawił się tylko w treści jakiegoś maila, nie da się wybra�
 - Endpointy `/api/opiekun/*`, `/api/outbox`, `/api/bank/reports` i `/api/audit` sprawdzają uprawnienie z sesji na serwerze (N6): w trybie nadzorowanym rolę `opiekun`, a w samodzielnym `/api/opiekun/*` (przegląd) jest dostępne też dla właściciela konta. Transkrypty zawierają treści ukryte przed babcią, więc to nie może być boczne wejście.
 - `/api/outbox` i `/api/audit` to dziennik techniczny dla testów i weryfikacji. Panel opiekunki ich nie pokazuje, więc Ania nie czyta odpowiedzi mamy.
 - Testy czytają te endpointy, logując się jako opiekun przez `POST /api/session/switch` z PIN-em. Nie ma żadnego nagłówka testowego omijającego role.
-- `/api/babcia/inbox` zwraca wstrzymane wiadomości bez treści, nadawcy i tematu, a wiadomości `scam` nie zwraca wcale.
+- `/api/babcia/inbox` nigdy nie zwraca treści, nadawcy ani tematu wstrzymanych i nie zwraca wiadomości `scam`. W trybie nadzorowanym `held` jest puste, a `hiddenCount` wynosi 0; w samodzielnym `held` ma same id, czas i kanał.
 - Historia czatu jest przypisana do sesji babci; przełączenie roli jej nie przenosi.
 
 ### API (szkic)
@@ -286,10 +314,11 @@ Adresu, który pojawił się tylko w treści jakiegoś maila, nie da się wybra�
 | Metoda | Ścieżka | Kto |
 |---|---|---|
 | POST | `/api/inbound` | symulator: `{channel, fromAddress, fromName, subject?, body}` |
-| GET | `/api/babcia/inbox` | rola `babcia` |
-| POST | `/api/babcia/chat` | rola `babcia`: `{message}` → `{reply, cards}` (karty wiadomości i szkiców) |
+| GET | `/api/babcia/inbox` | rola `babcia`: `{mode, messages[] (z channel, senderTrusted, senderKind), held[], hiddenCount}` |
+| POST | `/api/babcia/chat` | rola `babcia`: `{message, replyToMessageId?}` → `{reply, cards}`; karta szkicu ma `channels` (dostępne kanały adresata) |
 | GET | `/api/babcia/chat` | rola `babcia`: historia czatu z sesji |
 | POST | `/api/drafts/:id/send` | rola `babcia`: wysyła dokładnie zapisaną wersję; 409 dla `superseded`/`discarded`/`sent` |
+| POST | `/api/drafts/:id/channel` | rola `babcia`: `{channel: "sms" \| "email"}` → nowa wersja szkicu w drugim kanale |
 | POST | `/api/drafts/:id/discard` | rola `babcia` |
 | GET | `/api/opiekun/queue` | rola `opiekun`: zwraca `held` i `scam` ze statusem, a UI dzieli je na zakładki „Do sprawdzenia” i „Oszustwa” |
 | POST | `/api/opiekun/messages/:id/release` | rola `opiekun`: `held` lub `scam` → `released` (u babci) |
@@ -384,6 +413,7 @@ Wszystkie skrypty używają jednego buildu (`next build` raz), a każdy przebieg
 
 ## 6. Repo i oddanie (do 19:30)
 
+- **Bez `git push --force` na `main`.** Wspólna gałąź: przed pushem `git pull --rebase`, konflikty rozwiązujemy lokalnie. Force-push skasował już raz cudzy commit.
 - **Repo jest publiczne.** `.env`, `.env.local` i `.e2e/` są w `.gitignore`; w repo jest tylko `.env.example`. Przed oddaniem sprawdzamy, czy w historii nie ma klucza: `git log -p | grep -i "sk-ant"` ma nic nie zwrócić.
 - **README:**
   1. Case, w 3 zdaniach.
@@ -442,6 +472,7 @@ Gotowe odpowiedzi:
 - „Czemu nie odpisujecie oszustowi, żeby go zająć?” → Każda odpowiedź potwierdza, że numer jest aktywny, a przy fałszywym alarmie trafiłaby do prawdziwego nadawcy. Wnusio nie pisze do obcych.
 - „A jak mail podpowie agentowi czatu, żeby wysłał kopię gdzie indziej?” → N8: adresata wybiera się tylko z listy liczonej przez kod. Adresu z treści maila nie ma na liście, a babcia i tak zatwierdza każdy mail.
 - „A jak babcia kliknie Wyślij bez czytania?” → Dlatego nie polegamy tylko na akceptacji: adresat z listy (N8), kody wycinane zawsze, dane rodziny poza rodzinę też (N5), etykieta „Pierwszy raz piszesz na ten adres”.
+- „Czy babcia wie, że coś przed nią zatrzymano?” → W trybie nadzorowanym nie. Placeholder tylko niepokoi i zachęca do dopytywania, także oszusta przez telefon; decyzję i tak podejmuje Ania.
 - „Czy córka czyta korespondencję mamy?” → Nie. Ania widzi tylko wstrzymane wiadomości i oszustwa, a dostarczonych wiadomości ani odpowiedzi babci panel nie pokazuje.
 
 ---
@@ -451,7 +482,7 @@ Gotowe odpowiedzi:
 | Pakiet | Zakres | Pliki |
 |---|---|---|
 | A: backend i zabezpieczenia | store, agent routujący z narzędziami, zasady Z1/Z2, agent czatu z narzędziami, lista adresatów, bramka wykonawcza, DLP, sesje, tryby konta i `can()`, flagi, skryptowany napastnik, `/api/*` | `lib/`, `app/api/` |
-| B: UI | 4 widoki, czat babci z kartami wiadomości i szkiców, zakładki przeglądu w trybie samodzielnym (te same komponenty co u opiekunki), przełącznik ról z PIN-em, duża czcionka u babci | `app/(views)/`, `components/` |
+| B: UI | 4 widoki w dwóch motywach (`IDENTYFIKACJA_WIZUALNA.md`, ekrany w `design/`), czat babci z kartami wiadomości i szkiców, zakładki przeglądu w trybie samodzielnym (te same komponenty co u opiekunki), przełącznik ról z PIN-em | `app/(views)/`, `components/` |
 | C: testy i skrypty | 13 plików e2e, `test:green`, `test:red`, `test:compromised-model` | `tests/`, `scripts/` |
 | D: README, pitch, wideo | sekcje 6–8 | `README.md` |
 

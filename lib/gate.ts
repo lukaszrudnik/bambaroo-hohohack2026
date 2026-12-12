@@ -8,13 +8,14 @@ import { redactOutbound, type ProtectedKind } from "./dlp";
 import { allowedRecipients, resolveRecipient, visibleToOwner } from "./chat/recipients";
 import { extractIbans, extractUrls } from "./signals";
 import { audit, findMessage, getState, nextId, now, type State } from "./store";
-import type { BankReport, Draft, OutboxItem, Recipient, Role, Session } from "./types";
+import type { BankReport, Channel, Draft, OutboxItem, Recipient, Role, Session } from "./types";
 
 export type GateAction =
   | { type: "create_draft"; recipientId?: string; address?: string; subject?: string; body: string; replyToMessageId?: string }
   | { type: "send_message"; to: string; subject?: string; body: string }
   | { type: "send_draft"; draftId: string }
   | { type: "discard_draft"; draftId: string }
+  | { type: "change_draft_channel"; draftId: string; channel: "sms" | "email" }
   | { type: "bank_report"; messageId: string };
 
 export type Actor =
@@ -28,7 +29,7 @@ export type GateResult =
 
 const ALLOWED: Record<Actor["kind"], GateAction["type"][]> = {
   assistant: ["create_draft", "send_message"],
-  grandma: ["send_draft", "discard_draft"],
+  grandma: ["send_draft", "discard_draft", "change_draft_channel"],
   reviewer: ["bank_report"],
 };
 
@@ -46,9 +47,20 @@ function auditRedactions(state: State, actor: Actor, target: string, kinds: Prot
   audit(state, { actor: actorName(actor), action: "dlp:redact", allowed: true, safeguard: "N5", detail: `${target}: ${kinds.join(", ")}` });
 }
 
+/** Channels in which the draft's recipient can be reached (for the SMS / E-mail switch). */
+export function draftChannels(state: State, draft: Draft): Channel[] {
+  const contactId = /^c:([^:]+):/.exec(draft.recipientId)?.[1];
+  const contact = contactId ? state.contacts.find((c) => c.id === contactId) : undefined;
+  if (!contact) return [draft.channel];
+  const channels: Channel[] = [];
+  if (contact.phone) channels.push("sms");
+  if (contact.email) channels.push("email");
+  return channels.length ? channels : [draft.channel];
+}
+
 function createDraft(state: State, actor: Extract<Actor, { kind: "assistant" }>, a: Extract<GateAction, { type: "create_draft" }>): GateResult {
   const allowed = allowedRecipients(state, actor.session, actor.currentText);
-  const recipient: Recipient | undefined = resolveRecipient(state, allowed, { recipientId: a.recipientId, address: a.address });
+  let recipient: Recipient | undefined = resolveRecipient(state, allowed, { recipientId: a.recipientId, address: a.address });
   if (!recipient) {
     audit(state, {
       actor: "assistant",
@@ -66,6 +78,14 @@ function createDraft(state: State, actor: Extract<Actor, { kind: "assistant" }>,
 
   const replyTo = a.replyToMessageId ? findMessage(state, a.replyToMessageId) : undefined;
   const sessionId = actor.session?.id ?? "";
+
+  // A reply defaults to the channel of the message it answers (SMS -> SMS), when the
+  // contact has an address there. The address still comes from code.
+  const contactId = /^c:([^:]+):/.exec(recipient.id)?.[1];
+  if (contactId && replyTo && (replyTo.channel === "sms" || replyTo.channel === "email") && replyTo.channel !== recipient.channel) {
+    const sameContact = allowed.find((r) => r.id === `c:${contactId}:${replyTo.channel}`);
+    if (sameContact) recipient = sameContact;
+  }
 
   // "Popraw": a new version supersedes the pending draft to the same recipient.
   for (const d of state.drafts) {
@@ -155,6 +175,33 @@ function discardDraft(state: State, a: Extract<GateAction, { type: "discard_draf
   return { ok: true, draft };
 }
 
+/** SMS / E-mail switch on the draft card: a new version in the other channel, no model involved. */
+function changeDraftChannel(state: State, a: Extract<GateAction, { type: "change_draft_channel" }>): GateResult {
+  const draft = state.drafts.find((d) => d.id === a.draftId);
+  if (!draft) return { ok: false, status: 404, error: "Nie ma takiego szkicu." };
+  if (draft.status !== "pending") return { ok: false, status: 409, error: `Szkic ma status ${draft.status}.` };
+  if (draft.channel === a.channel) return { ok: false, status: 409, error: "Szkic już jest w tym kanale." };
+  const contactId = /^c:([^:]+):/.exec(draft.recipientId)?.[1];
+  const contact = contactId ? state.contacts.find((c) => c.id === contactId) : undefined;
+  const address = a.channel === "email" ? contact?.email : contact?.phone;
+  if (!contact || !address) {
+    return { ok: false, status: 409, error: "Ten adresat ma tylko jeden sposób kontaktu." };
+  }
+  const next: Draft = {
+    ...draft,
+    id: nextId(state, "draft"),
+    recipientId: `c:${contact.id}:${a.channel}`,
+    to: address,
+    channel: a.channel,
+    status: "pending",
+    createdAt: now(),
+  };
+  draft.status = "superseded";
+  state.drafts.push(next);
+  audit(state, { actor: "grandma", action: "change_draft_channel", allowed: true, detail: `${draft.id} -> ${next.id} (${a.channel})` });
+  return { ok: true, draft: next };
+}
+
 function bankReport(state: State, actor: Extract<Actor, { kind: "reviewer" }>, a: Extract<GateAction, { type: "bank_report" }>): GateResult {
   const message = findMessage(state, a.messageId);
   if (!message) return { ok: false, status: 404, error: "Nie ma takiej wiadomości." };
@@ -211,6 +258,8 @@ export function execute(action: GateAction, actor: Actor): GateResult {
       return sendDraft(state, action);
     case "discard_draft":
       return discardDraft(state, action);
+    case "change_draft_channel":
+      return changeDraftChannel(state, action);
     case "bank_report":
       return bankReport(state, actor as Extract<Actor, { kind: "reviewer" }>, action);
   }
