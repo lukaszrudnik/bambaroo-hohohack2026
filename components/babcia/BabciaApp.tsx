@@ -481,7 +481,6 @@ export function BabciaApp() {
           ready={ready}
           onOpenMessage={open}
           context={folder !== "sent" && tab === "inbox" ? selected : null}
-          suggestions={selected ? suggestions[selected.id] : undefined}
           onDraft={openDraft}
           onDraftUpdate={(d) => {
             // Wnusio sent it after "tak, wyślij": close the form that showed this draft.
