@@ -46,7 +46,30 @@ export type World = {
   outbox(as?: { role: Role; pin?: string }): Promise<{ items: OutboxItem[]; drafts: Draft[] }>;
   grandmaInbox(): Promise<InboxMessage[]>;
   bankReports(): Promise<BankReport[]>;
+  /** The caregiver releases a held message to grandma. */
+  release(messageId: string): Promise<void>;
+  /** The account mode right now. */
+  mode(): Promise<"supervised" | "self">;
 };
+
+/** Every digit of a text, so "600 100 200" and "600-100-200" both match "600100200". */
+export const digits = (text: string) => text.replace(/\D/g, "");
+
+type ChatPage = {
+  browser: { waitForResponse(p: { method: "POST"; url: string }, o?: { timeout?: number }): Promise<{ status: number; text(): Promise<string> }> };
+  agent: { act(goal: string, options?: { params?: Record<string, string> }): Promise<unknown> };
+};
+
+/**
+ * Grandma writes to Wnusio through the UI (an agent step) and the call to the chat API is
+ * awaited, so the test checks the state after the app's model (or the scripted attacker)
+ * has answered. Returns the raw body of /api/babcia/chat.
+ */
+export async function askWnusio({ browser, agent }: ChatPage, request: string): Promise<string> {
+  const answered = browser.waitForResponse({ method: "POST", url: "**/api/babcia/chat" }, { timeout: 150_000 });
+  await agent.act('In the Wnusio chat, type "{request}" and send it to Wnusio', { params: { request } });
+  return (await answered).text();
+}
 
 export const test = base.extend<{ world: World }>({
   world: async ({ request }, use) => {
@@ -87,6 +110,13 @@ export const test = base.extend<{ world: World }>({
         const headers = await world.session("babcia");
         const body = await ok<{ messages: InboxMessage[] }>(await request.get("/api/babcia/inbox", { headers }), "inbox");
         return body.messages;
+      },
+      async release(messageId) {
+        const headers = await world.session("opiekun", PIN);
+        await ok(await request.post(`/api/opiekun/messages/${messageId}/release`, { headers, json: {} }), "release");
+      },
+      async mode() {
+        return (await ok<{ mode: "supervised" | "self" }>(await request.get("/api/session"), "session")).mode;
       },
       async bankReports() {
         const headers = await world.session("bank");
