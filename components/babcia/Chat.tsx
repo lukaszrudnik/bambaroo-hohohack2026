@@ -382,7 +382,7 @@ export function Chat({
 function MessageCard({ card, onOpen }: { card: Extract<ExpandedCard, { kind: "message" }>; onOpen: (id: string) => void }) {
   const m = card.message;
   return (
-    <div className="chat-card">
+    <div className="chat-card" role="group" aria-label={`Wiadomość od ${m.fromName || m.fromAddress}`}>
       <p className="chat-card__head">
         <Icon name={m.channel} />
         <strong>{m.fromName || m.fromAddress}</strong>
@@ -444,7 +444,7 @@ function DraftCard({
 
   const label = d.channel === "email" ? "Wyślij e-mail" : "Wyślij SMS";
   return (
-    <div className="chat-card" aria-label={`Szkic do ${d.toName}`}>
+    <div className="chat-card" role="group" aria-label={`Szkic do ${d.toName}`}>
       <p className="chat-card__to">
         <span className="chat-card__meta">Do</span> <strong>{d.toName}</strong>{" "}
         <span className="chat-card__meta">{d.to}</span>

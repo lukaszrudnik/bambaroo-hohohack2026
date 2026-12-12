@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "test:model": "vitest run --config vitest.smoke.config.ts",
-    "models": "node scripts/fetch-voice-models.mjs"
+    "models": "node scripts/fetch-voice-models.mjs",
+    "test:e2e": "next build && e2e run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -23,9 +24,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@e2e-dev/core": "^0.26.1",
+    "@e2e-dev/web": "^0.17.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.0.0",
+    "ai": "^7.1.5",
+    "e2e": "^0.26.1",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

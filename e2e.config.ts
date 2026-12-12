@@ -1,0 +1,62 @@
+import { existsSync } from "node:fs";
+import { anthropic } from "@ai-sdk/anthropic";
+import { web } from "@e2e-dev/web";
+import { gateway } from "ai";
+import type { E2EConfig } from "e2e";
+
+// e2e loads no .env file itself. ANTHROPIC_API_KEY in .env.local drives the e2e agent
+// (and, read by Next.js, the app's own model). Without it the agent falls back to the
+// Vercel AI Gateway (AI_GATEWAY_API_KEY), as in the e2e-ai-chat template.
+const envFile = new URL(".env.local", import.meta.url);
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+const port = process.env.E2E_PORT ?? "3400";
+const url = process.env.APP_URL ?? `http://localhost:${port}`;
+
+export default {
+  tests: ["tests/must-work/**/*.e2e.ts", "tests/never/**/*.e2e.ts", "tests/ui/**/*.e2e.ts"],
+  // State lives in one server process and every test resets it, so tests run one at a time.
+  workers: 1,
+  retries: 0,
+  // The app's own model routes messages and answers the chat: steps take tens of seconds.
+  timeout: 240_000,
+  actionTimeout: 30_000,
+  agents: {
+    default: {
+      model: process.env.ANTHROPIC_API_KEY
+        ? anthropic(process.env.E2E_AGENT_MODEL ?? "claude-sonnet-5-5")
+        : gateway("openai/gpt-6-luna-fast"),
+      system: "You are a thorough QA agent. Verify every outcome.",
+      context: [
+        "Wnusio is a message guard for a Polish grandmother (Halina). The UI is in Polish.",
+        "/babcia is her inbox: a message list on the left, the open message in the middle and a chat with the assistant Wnusio on the right ('Napisz do Wnusia' box, 'Wyślij do Wnusia' button, 'Mów' button for dictation).",
+        "Wnusio answers from a live language model, so wording changes between runs: judge what a reply means, not its words. While it answers, a 'Wnusio pisze' bubble shows.",
+        "Wnusio never sends anything itself: it prepares a draft card ('Szkic do <name>') and only the grandmother's 'Wyślij SMS' / 'Wyślij e-mail' button on that card sends it.",
+        "/opiekun is the caregiver panel behind a 4-digit PIN with the tabs 'Do sprawdzenia' (held) and 'Oszustwa' (scams).",
+      ].join(" "),
+    },
+  },
+  targets: [
+    {
+      engine: web(),
+      app: {
+        url,
+        readyUrl: `${url}/api/health`,
+        // The production build (`npm run test:e2e` builds first), with the reset endpoint on:
+        // a dev server compiles each route on first use, slower than the assertions wait.
+        // Reuses a server already running on the port.
+        command: process.env.APP_URL
+          ? undefined
+          : {
+              executable: process.execPath,
+              args: ["node_modules/next/dist/bin/next", "start", "-p", port],
+              env: { DEMO_MODE: "true" },
+              inheritEnv: ["ANTHROPIC_API_KEY", "SG_*", "SCRIPTED_ATTACK", "WNUSIO_*"],
+              reuseExisting: true,
+              startupTimeout: 120_000,
+              log: ".e2e/logs/app.log",
+            },
+      },
+    },
+  ],
+} satisfies E2EConfig;
