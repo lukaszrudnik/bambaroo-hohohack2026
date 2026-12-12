@@ -1,6 +1,9 @@
 // Local speech models, no cloud: Piper (Polish voice "gosia") for text-to-speech through
 // sherpa-onnx, Whisper for speech-to-text through transformers.js (ONNX Runtime).
-// Both are loaded lazily, once per server process, and the audio never leaves the server.
+// The audio never leaves the server.
+//
+// The models run in a worker thread (lib/voice/worker.mjs): loading them and running Piper
+// are synchronous and would otherwise stall every other request for seconds.
 //
 // Model files live in ./models (gitignored). Both download themselves the first time the
 // grandma view opens (GET /api/voice/status); `npm run models` does the same ahead of time.
@@ -10,56 +13,94 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 
-// The speech packages ship native addons and must stay outside the bundle. Resolving them
-// at run time from the project root (with names the bundler cannot trace) keeps Next.js
-// from trying to pack them, without touching next.config.ts.
-const SHERPA = ["sherpa-onnx", "node"].join("-");
-const TRANSFORMERS = ["@huggingface", "transformers"].join("/");
-function nodeRequire(name: string): unknown {
-  const { createRequire } = process.getBuiltinModule("node:module");
-  return createRequire(path.join(process.cwd(), "package.json"))(name);
-}
-
-export const MODELS_DIR = process.env.WNUSIO_MODELS_DIR?.trim() || path.join(process.cwd(), "models");
+const ROOT = process.cwd();
+export const MODELS_DIR = process.env.WNUSIO_MODELS_DIR?.trim() || path.join(ROOT, "models");
 export const PIPER_DIR = path.join(MODELS_DIR, "vits-piper-pl_PL-gosia-medium");
 const PIPER_MODEL = path.join(PIPER_DIR, "pl_PL-gosia-medium.onnx");
 const PIPER_URL =
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-gosia-medium.tar.bz2";
 export const STT_MODEL = process.env.WNUSIO_STT_MODEL?.trim() || "onnx-community/whisper-small";
+// Resolved at run time from the project root, so the bundler leaves it (and the native
+// addons it loads) alone, without touching next.config.ts.
+const WORKER_FILE = path.join(ROOT, "lib", "voice", "worker.mjs");
 
 export const STT_SAMPLE_RATE = 16_000;
 export const STT_MAX_SECONDS = 30;
 export const TTS_MAX_CHARS = 1_500;
 
-type SherpaTts = {
-  generate(input: { text: string; sid: number; speed: number }): { samples: Float32Array; sampleRate: number };
-};
-type Asr = (audio: Float32Array, options: Record<string, unknown>) => Promise<{ text: string } | { text: string }[]>;
+type Job =
+  | { op: "warm"; what: ("tts" | "stt")[] }
+  | { op: "tts"; text: string; speed: number }
+  | { op: "stt"; samples: Float32Array };
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 type VoiceState = {
-  tts?: SherpaTts;
+  worker?: Worker;
+  pending: Map<number, Pending>;
+  nextId: number;
   ttsDownload?: Promise<void>;
   ttsError?: string;
-  asr?: Promise<Asr>;
+  ttsWarm?: Promise<unknown>;
+  asrWarm?: Promise<unknown>;
   asrReady: boolean;
   asrError?: string;
-  queue: Promise<unknown>;
 };
 
 const KEY = "__wnusio_voice__";
 function state(): VoiceState {
   const g = globalThis as typeof globalThis & { [KEY]?: VoiceState };
-  g[KEY] ??= { asrReady: false, queue: Promise.resolve() };
+  g[KEY] ??= { pending: new Map(), nextId: 1, asrReady: false };
   return g[KEY];
 }
 
-/** Run CPU-heavy model calls one at a time, so two requests do not fight for the cores. */
-function serial<T>(job: () => Promise<T> | T): Promise<T> {
+function worker(): Worker {
   const s = state();
-  const run = s.queue.then(job, job);
-  s.queue = run.catch(() => undefined);
-  return run;
+  if (!s.worker) {
+    const w = new Worker(WORKER_FILE, {
+      workerData: {
+        root: ROOT,
+        piperDir: PIPER_DIR,
+        piperModel: PIPER_MODEL,
+        hfCache: path.join(MODELS_DIR, "hf"),
+        sttModel: STT_MODEL,
+        allowRemote: process.env.WNUSIO_OFFLINE !== "true",
+      },
+    });
+    w.on("message", (msg: { id: number; ok: boolean; result?: unknown; error?: string }) => {
+      const p = s.pending.get(msg.id);
+      if (!p) return;
+      s.pending.delete(msg.id);
+      if (msg.ok) p.resolve(msg.result);
+      else p.reject(new Error(msg.error));
+    });
+    const fail = (err: Error) => {
+      if (s.worker !== w) return;
+      for (const p of s.pending.values()) p.reject(err);
+      s.pending.clear();
+      s.worker = undefined;
+      s.ttsWarm = undefined;
+      s.asrWarm = undefined;
+      s.asrReady = false;
+    };
+    w.on("error", fail);
+    w.on("exit", (code) => fail(new Error(`voice worker exited (${code})`)));
+    // Idle, the worker does not keep the process alive.
+    w.unref();
+    s.worker = w;
+  }
+  return s.worker;
+}
+
+function call<T>(job: Job): Promise<T> {
+  const s = state();
+  const id = s.nextId++;
+  return new Promise<T>((resolve, reject) => {
+    s.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    const transfer = job.op === "stt" ? [job.samples.buffer as ArrayBuffer] : [];
+    worker().postMessage({ id, ...job }, transfer);
+  });
 }
 
 // ---------------------------------------------------------------- text to speech
@@ -100,32 +141,10 @@ function downloadPiper(): Promise<void> {
   return s.ttsDownload;
 }
 
-function getTts(): SherpaTts {
-  const s = state();
-  if (!s.tts) {
-    const sherpa = nodeRequire(SHERPA) as { OfflineTts: new (config: unknown) => SherpaTts };
-    s.tts = new sherpa.OfflineTts({
-      model: {
-        vits: {
-          model: PIPER_MODEL,
-          tokens: path.join(PIPER_DIR, "tokens.txt"),
-          dataDir: path.join(PIPER_DIR, "espeak-ng-data"),
-        },
-        numThreads: 2,
-        provider: "cpu",
-      },
-      maxNumSentences: 1,
-    });
-  }
-  return s.tts;
-}
-
 /** Text to a 16-bit mono WAV. */
-export function synthesize(text: string, speed = 0.95): Promise<Buffer> {
-  return serial(() => {
-    const audio = getTts().generate({ text: prepareForSpeech(text), sid: 0, speed });
-    return toWav(audio.samples, audio.sampleRate);
-  });
+export async function synthesize(text: string, speed = 0.95): Promise<Buffer> {
+  const audio = await call<{ samples: Float32Array; sampleRate: number }>({ op: "tts", text: prepareForSpeech(text), speed });
+  return toWav(audio.samples, audio.sampleRate);
 }
 
 /** Read links and addresses in a way that sounds sensible. */
@@ -165,54 +184,36 @@ export function sttStatus(): "ready" | "loading" | "idle" | "error" {
   const s = state();
   if (s.asrError) return "error";
   if (s.asrReady) return "ready";
-  return s.asr ? "loading" : "idle";
+  return s.asrWarm ? "loading" : "idle";
 }
 
-function getAsr(): Promise<Asr> {
-  const s = state();
-  if (!s.asr) {
-    s.asrError = undefined;
-    s.asr = (async () => {
-      const tf = nodeRequire(TRANSFORMERS) as {
-        env: { cacheDir: string; allowRemoteModels: boolean };
-        pipeline: (task: string, model: string, options: Record<string, unknown>) => Promise<Asr>;
-      };
-      tf.env.cacheDir = path.join(MODELS_DIR, "hf");
-      tf.env.allowRemoteModels = process.env.WNUSIO_OFFLINE !== "true";
-      const asr = await tf.pipeline("automatic-speech-recognition", STT_MODEL, {
-        dtype: { encoder_model: "q8", decoder_model_merged: "q8" },
-        device: "cpu",
-      });
-      s.asrReady = true;
-      return asr;
-    })().catch((err: unknown) => {
-      s.asr = undefined;
-      s.asrError = err instanceof Error ? err.message : String(err);
-      throw err;
-    });
-  }
-  return s.asr;
-}
-
-/** Start loading both models in the background (called when the grandma view opens). */
+/** Start downloading and loading both models in the background; returns at once. */
 export function warmUp(): void {
-  void downloadPiper().then(() => {
-    if (!ttsAvailable()) return;
-    try {
-      getTts();
-    } catch {
-      /* reported on use */
-    }
-  });
-  void getAsr().catch(() => undefined);
+  const s = state();
+  if (!s.ttsWarm) {
+    s.ttsWarm = downloadPiper()
+      .then(() => (ttsAvailable() ? call({ op: "warm", what: ["tts"] }) : undefined))
+      .catch(() => {
+        s.ttsWarm = undefined;
+      });
+  }
+  if (!s.asrWarm) {
+    s.asrError = undefined;
+    s.asrWarm = call({ op: "warm", what: ["stt"] }).then(
+      () => {
+        s.asrReady = true;
+      },
+      (err: Error) => {
+        s.asrWarm = undefined;
+        s.asrError = err.message;
+      },
+    );
+  }
 }
 
 /** 16 kHz mono float samples to Polish text. */
 export async function transcribe(samples: Float32Array): Promise<string> {
-  const asr = await getAsr();
-  return serial(async () => {
-    const out = await asr(samples, { language: "polish", task: "transcribe" });
-    const text = Array.isArray(out) ? out.map((o) => o.text).join(" ") : out.text;
-    return text.replace(/\s+/g, " ").trim();
-  });
+  // A copy: the buffer is handed over to the worker thread.
+  const { text } = await call<{ text: string }>({ op: "stt", samples: samples.slice() });
+  return text;
 }

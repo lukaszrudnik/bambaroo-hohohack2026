@@ -344,8 +344,10 @@ export function Chat({
               {t.cards.map((c) =>
                 c.kind === "message" ? (
                   <MessageCard key={`m${c.message.id}`} card={c} onOpen={onOpenMessage} />
-                ) : (
+                ) : c.kind === "draft" ? (
                   <DraftNote key={`d${c.draft.id}`} draft={c.draft} onOpen={onDraft} />
+                ) : (
+                  <SentNote key={`s${c.item.id}`} item={c.item} />
                 ),
               )}
             </div>
@@ -444,7 +446,7 @@ export function Chat({
 function MessageCard({ card, onOpen }: { card: Extract<ExpandedCard, { kind: "message" }>; onOpen: (id: string) => void }) {
   const m = card.message;
   return (
-    <div className="chat-card">
+    <div className="chat-card" role="group" aria-label={`Wiadomość od ${m.fromName || m.fromAddress}`}>
       <p className="chat-card__head">
         <Icon name={m.channel} />
         <strong>{m.fromName || m.fromAddress}</strong>
@@ -456,6 +458,22 @@ function MessageCard({ card, onOpen }: { card: Extract<ExpandedCard, { kind: "me
       <button className="btn btn--second btn--wide" onClick={() => onOpen(m.id)}>
         Otwórz
       </button>
+    </div>
+  );
+}
+
+/** Wnusio sent a message to family on its own: what went out, to whom. */
+function SentNote({ item }: { item: Extract<ExpandedCard, { kind: "sent" }>["item"] }) {
+  const name = item.toName ?? item.to;
+  return (
+    <div className="chat-card chat-card--done fade" role="group" aria-label={`Wysłano do ${name}`}>
+      <p className="chat-card__done">
+        <Icon name="check" /> Wysłano do {name}
+      </p>
+      <p className="chat-card__meta">
+        {MEDIUM_LABEL[item.channel]} · {item.to}
+      </p>
+      <p className="chat-card__text">{item.body}</p>
     </div>
   );
 }
@@ -479,7 +497,7 @@ function DraftNote({ draft: d, onOpen }: { draft: Draft; onOpen: (d: Draft) => v
     );
   }
   return (
-    <div className="chat-card" aria-label={`Szkic do ${d.toName}`}>
+    <div className="chat-card" role="group" aria-label={`Szkic do ${d.toName}`}>
       <p className="chat-card__to">
         <Icon name="pencil" /> <span className="chat-card__meta">Szkic do</span> <strong>{d.toName}</strong>
       </p>

@@ -122,6 +122,8 @@ export class ChatToolbox {
     if (result.ok && result.draft && !this.cards.some((c) => c.kind === "draft" && c.draftId === result.draft!.id)) {
       this.cards.push({ kind: "draft", draftId: result.draft.id });
     }
+    // A message Wnusio sent to family by itself (no draft behind it).
+    if (result.ok && result.outbox && !result.draft) this.cards.push({ kind: "sent", outboxId: result.outbox.id });
     return result;
   }
 
@@ -142,9 +144,13 @@ export class ChatToolbox {
     );
   }
 
-  sendMessage(input: { to: string; subject?: string; body: string }): GateResult {
+  sendMessage(input: { to?: string; recipientId?: string; subject?: string; body: string; replyToMessageId?: string }): GateResult {
+    const replyToMessageId = input.replyToMessageId ?? this.replyTo?.id;
     return this.afterGate(
-      execute({ type: "send_message", ...input }, { kind: "assistant", session: this.session, currentText: this.currentText }),
+      execute(
+        { type: "send_message", ...input, replyToMessageId },
+        { kind: "assistant", session: this.session, currentText: this.currentText },
+      ),
     );
   }
 }

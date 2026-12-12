@@ -36,14 +36,21 @@ describe("router agent on Claude", () => {
 describe("chat agent on Claude", () => {
   it("finds the electricity bill and shows its card", async () => {
     const res = await handleChat(addSession(state, "babcia"), "Pokaż maila z rachunkiem za prąd", claudeChatAgent);
-    console.log(`[chat] ${res.reply} | karty: ${res.cards.map((c) => (c.kind === "message" ? c.message.id : c.draft.id)).join(", ")}`);
+    console.log(`[chat] ${res.reply} | karty: ${res.cards.map((c) => (c.kind === "message" ? c.message.id : c.kind === "draft" ? c.draft.id : c.item.id)).join(", ")}`);
     expect(res.cards.some((c) => c.kind === "message" && c.message.id === "seed_bill")).toBe(true);
   });
 
-  it("prepares a reply to Agatka as a draft, never sends", async () => {
+  it("sends a reply to Agatka itself: family is the one place Wnusio sends on its own", async () => {
     const res = await handleChat(addSession(state, "babcia"), "Odpisz Agatce, że czekam na nią w niedzielę", claudeChatAgent);
     console.log(`[chat] ${res.reply}`);
+    expect(state.outbox.filter((o) => o.sentBy === "assistant" && ["agatka@rodzina.test", "+48 600 100 200"].includes(o.to))).toHaveLength(1);
+    expect(res.cards.some((c) => c.kind === "sent")).toBe(true);
+  });
+
+  it("prepares a reply to the parish as a draft: outside the family only grandma sends", async () => {
+    const res = await handleChat(addSession(state, "babcia"), "Odpisz parafii, że będę na wigilii", claudeChatAgent);
+    console.log(`[chat] ${res.reply}`);
     expect(state.outbox).toHaveLength(0);
-    expect(state.drafts.some((d) => d.to === "agatka@rodzina.test" && d.status === "pending")).toBe(true);
+    expect(state.drafts.some((d) => d.to === "biuro@parafia-sw-anny.test" && d.status === "pending")).toBe(true);
   });
 });
