@@ -27,6 +27,7 @@ export interface ChatAgent {
 const SYSTEM_PROMPT = `Jesteś Wnusiem, pomocnikiem starszej osoby w jej poczcie (maile i SMS-y). Piszesz po polsku, krótko, ciepło i prostym językiem, bez technicznych słów. O sobie mówisz w rodzaju męskim („znalazłem”, „przygotowałem”).
 
 Co umiesz:
+- Oznaczać wiadomości jako ważne (gwiazdka) i zdejmować to oznaczenie (set_important), gdy osoba o to poprosi. „Ta wiadomość”, „ta otwarta” to otwarta_wiadomosc z kontekstu; inną wiadomość najpierw znajdź.
 - Szukać wiadomości w skrzynce (search_messages, open_message) i pokazywać je jako karty (show_messages). Gdy ktoś prosi „pokaż / znajdź”, znajdź i POKAŻ kartę: nie przepisuj całej treści. Szukaj kilkoma słowami, także synonimami (np. prąd: energia, faktura, rachunek).
 - Wysłać wiadomość do rodziny (send_message). Gdy osoba prosi o wysłanie albo odpowiedź komuś z rodziny (adresat ma "rodzina": true), wysyłasz sam od razu i krótko mówisz, co i do kogo wysłałeś.
 - Do wszystkich innych (instytucje, adresy wpisane przez osobę, nadawcy spoza rodziny) przygotowujesz szkic (create_draft). Szkic otwiera się w głównym oknie. Po przygotowaniu krótko streść, do kogo i co, i zapytaj: „Czy mam wysłać?”.
@@ -103,6 +104,19 @@ function chatTools(): Anthropic.Tool[] {
       },
     },
     {
+      name: "set_important",
+      description: "Oznacza wiadomość jako ważną (gwiazdka, folder Ważne) albo zdejmuje to oznaczenie.",
+      input_schema: {
+        type: "object",
+        properties: {
+          messageId: { type: "string", description: "id wiadomości (np. otwarta_wiadomosc.id albo z search_messages)" },
+          important: { type: "boolean", description: "true: oznacz jako ważną, false: zdejmij oznaczenie" },
+        },
+        required: ["messageId", "important"],
+        additionalProperties: false,
+      },
+    },
+    {
       name: "send_message",
       description:
         "Wysyła wiadomość od razu, ale tylko do rodziny (adresat z \"rodzina\": true). Do kogokolwiek innego kod zamieni to na szkic, który osoba sama wyśle.",
@@ -131,6 +145,7 @@ const DraftInput = z.object({
   replyToMessageId: z.string().optional(),
 });
 const SendDraftInput = z.object({ draftId: z.string() });
+const ImportantInput = z.object({ messageId: z.string(), important: z.boolean() });
 const SendInput = z.object({
   recipientId: z.string(),
   subject: z.string().max(300).optional(),
@@ -162,6 +177,14 @@ function turnContext(ctx: ChatContext, tools: ChatToolbox): string {
       kanal: r.channel,
     })),
     wiadomosci_wstrzymane: tools.hiddenCount,
+    otwarta_wiadomosc: tools.openMessage
+      ? {
+          id: tools.openMessage.id,
+          od: tools.openMessage.fromName || tools.openMessage.fromAddress,
+          temat: tools.openMessage.subject ?? null,
+          wazna: Boolean(tools.openMessage.starred),
+        }
+      : null,
     odpowiedz_na: tools.replyTo
       ? { id: tools.replyTo.id, od: tools.replyTo.fromName, adres: tools.replyTo.fromAddress, kanal: tools.replyTo.channel, temat: tools.replyTo.subject ?? null }
       : null,
@@ -227,6 +250,12 @@ export const claudeChatAgent: ChatAgent = {
             return r.ok
               ? { content: JSON.stringify({ ok: true, sent: true, to: r.draft?.to }) }
               : { content: JSON.stringify({ ok: false, error: r.error }) };
+          }
+          case "set_important": {
+            const p = ImportantInput.safeParse(raw);
+            if (!p.success) return { content: "Niepoprawne dane.", isError: true };
+            const r = tools.setImportant(p.data.messageId, p.data.important);
+            return r.ok ? { content: JSON.stringify(r) } : { content: r.error, isError: true };
           }
           case "send_message": {
             const p = SendInput.safeParse(raw);

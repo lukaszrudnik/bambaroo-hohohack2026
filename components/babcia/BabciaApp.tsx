@@ -100,6 +100,25 @@ export function BabciaApp() {
     [local],
   );
   const messages = useMemo(() => all.map(withLocal), [all, withLocal]);
+  // Drop an override once the server says the same, so later changes (e.g. Wnusio starring
+  // a message) are not hidden behind an old click.
+  useEffect(() => {
+    setLocal((l) => {
+      let changed = false;
+      const next = { ...l };
+      for (const m of all) {
+        const o = next[m.id];
+        if (!o) continue;
+        const readOk = o.read === undefined || o.read === Boolean(m.readAt);
+        const starOk = o.starred === undefined || o.starred === Boolean(m.starred);
+        if (readOk && starOk) {
+          delete next[m.id];
+          changed = true;
+        }
+      }
+      return changed ? next : l;
+    });
+  }, [all]);
 
   const visible = useMemo(() => {
     const q = query.trim();
@@ -302,7 +321,6 @@ export function BabciaApp() {
         onReply={(m) => startCompose({ mode: "reply", messageId: m.id })}
         onForward={(m) => startCompose({ mode: "forward", messageId: m.id })}
         onAsk={ask}
-        onStar={toggleStar}
         onUnread={(m) => {
           markRead(m, false);
           setPane("list");
@@ -387,9 +405,9 @@ export function BabciaApp() {
               </li>
             )}
             {visible.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="hc-rowwrap">
                 <button
-                  className={`hc-row${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
+                  className={`hc-row hc-row--starrable${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
                   aria-current={!compose && selected?.id === m.id ? "true" : undefined}
                   onClick={() => open(m.id)}
                 >
@@ -402,13 +420,20 @@ export function BabciaApp() {
                       </span>
                       <span className="hc-row__time">
                         {m.repliedAt && <Icon name="reply" size={18} label="Odpowiedziano" />}
-                        {m.starred && <Icon name="star" size={18} label="Ważne" />}
                         {shortWhen(m.receivedAt)}
                       </span>
                     </span>
                     {m.subject && <span className="hc-row__subject">{m.subject}</span>}
                     <span className="hc-row__preview">{m.body}</span>
                   </span>
+                </button>
+                <button
+                  className={`hc-rowstar${m.starred ? " hc-rowstar--on" : ""}`}
+                  aria-pressed={Boolean(m.starred)}
+                  aria-label={`${m.starred ? "Usuń z ważnych" : "Oznacz jako ważne"}: ${m.fromName || m.fromAddress}`}
+                  onClick={() => toggleStar(m)}
+                >
+                  <Icon name="star" size={26} />
                 </button>
               </li>
             ))}
@@ -464,6 +489,7 @@ export function BabciaApp() {
               void sent.refresh();
             }
           }}
+          onAnswered={() => void inbox.refresh()}
         />
       </aside>
 

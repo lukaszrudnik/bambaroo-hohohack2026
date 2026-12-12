@@ -29,7 +29,9 @@ export type ChatHandle = {
 const DEFAULT_EXAMPLES = ["Znajdź rachunek za prąd", "Pokaż wiadomości od rodziny"];
 
 let keySeq = 0;
-const nextKey = () => `t${++keySeq}`;
+// Unique even when the module reloads (dev hot reload restarts keySeq while turns stay on screen).
+const keySalt = Math.random().toString(36).slice(2, 8);
+const nextKey = () => `t${keySalt}-${++keySeq}`;
 
 /* ------------------------------------------------------------------ dictation */
 
@@ -59,6 +61,7 @@ export function Chat({
   suggestions,
   onDraft,
   onDraftUpdate,
+  onAnswered,
 }: {
   ref: Ref<ChatHandle>;
   ready: boolean;
@@ -71,6 +74,8 @@ export function Chat({
   onDraft: (d: Draft) => void;
   /** A draft changed in the chat (e.g. Wnusio sent it after a clear "tak, wyślij"). */
   onDraftUpdate?: (d: Draft) => void;
+  /** Wnusio answered: it may have changed the inbox (a star, a sent message). */
+  onAnswered?: () => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -146,7 +151,8 @@ export function Chat({
       setPending(true);
       try {
         const target = about === undefined ? replyTo : about;
-        const res = await api<ChatResponse>("/api/babcia/chat", { message, replyToMessageId: target?.id });
+        const res = await api<ChatResponse>("/api/babcia/chat", { message, replyToMessageId: target?.id, openMessageId: context?.id });
+        onAnswered?.();
         const returned = res.cards.filter((c): c is Extract<ExpandedCard, { kind: "draft" }> => c.kind === "draft");
         const byId = new Map(returned.map((c) => [c.draft.id, c.draft]));
         const newPendingTo = new Set(returned.filter((c) => c.draft.status === "pending").map((c) => c.draft.to));

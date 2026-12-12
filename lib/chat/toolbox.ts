@@ -8,6 +8,7 @@ import { wordScore, words } from "../fuzzy";
 import { normalizeText } from "../normalize";
 import type { State } from "../store";
 import type { ChatCard, Message, Recipient, Session } from "../types";
+import { setStarred } from "../mail";
 import { allowedRecipients, visibleToOwner } from "./recipients";
 
 export type SearchHit = {
@@ -42,9 +43,25 @@ export class ChatToolbox {
     readonly session: Session | undefined,
     readonly currentText: string,
     replyToMessageId?: string,
+    openMessageId?: string,
   ) {
     this.recipients = allowedRecipients(state, session, currentText);
     this.replyTo = replyToMessageId ? this.pool().find((m) => m.id === replyToMessageId) : undefined;
+    this.openMessage = openMessageId ? this.pool().find((m) => m.id === openMessageId) : undefined;
+  }
+
+  /** The message open in the reader right now, if the owner can see it. */
+  readonly openMessage: Message | undefined;
+
+  /**
+   * "Ważne" (the star) on or off. Only on messages the owner can see (N7): held or scam
+   * messages cannot be touched or confirmed to exist.
+   */
+  setImportant(messageId: string, important: boolean): { ok: true; id: string; important: boolean } | { ok: false; error: string } {
+    const m = this.pool().find((x) => x.id === messageId);
+    if (!m) return { ok: false, error: "Nie ma takiej wiadomości." };
+    setStarred(this.state, m.id, important);
+    return { ok: true, id: m.id, important };
   }
 
   /** N7: the chat only ever sees messages delivered to the owner. */

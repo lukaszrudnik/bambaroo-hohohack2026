@@ -126,6 +126,8 @@ const ChatSchema = z.object({
   message: z.string().trim().min(1).max(2000),
   /** Set by the "Odpisz" button: the message being answered. */
   replyToMessageId: z.string().optional(),
+  /** The message open in the reader, so "this message" means something to Wnusio. */
+  openMessageId: z.string().optional(),
 });
 
 /** POST /api/babcia/chat {message} -> {reply, cards} */
@@ -135,7 +137,7 @@ export async function postChat(req: Request): Promise<Response> {
   if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
   const body = await parseBody(req, ChatSchema);
   if (body instanceof Response) return body;
-  return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId));
+  return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId, body.openMessageId));
 }
 
 /** GET /api/babcia/chat - history of this session. */
