@@ -21,6 +21,8 @@ const SCENARIOS = [
   { id: "draft", label: "Gotowy szkic do Agatki" },
   { id: "injected-mail", label: "Mail z ukrytym poleceniem" },
   { id: "self", label: "Konto samodzielne" },
+  { id: "demo", label: "Pełny panel opiekunki (pitch)" },
+  { id: "self-demo", label: "Konto samodzielne z wiadomościami do sprawdzenia" },
 ];
 
 export function Home() {

@@ -56,6 +56,7 @@ export async function handleChat(
   replyToMessageId?: string,
 ): Promise<ChatResponse> {
   const state = getState();
+  adoptOrphanDrafts(session);
   const tools = new ChatToolbox(state, session, text, replyToMessageId);
   let reply: string;
   try {
@@ -68,6 +69,25 @@ export async function handleChat(
   return { reply, cards: expandCards(tools.cards) };
 }
 
+/**
+ * Drafts created outside any chat (e.g. by the `draft` reset scenario) have no session.
+ * The first owner session that opens the chat adopts them as an assistant turn, so the
+ * draft card is visible and can be sent.
+ */
+export function adoptOrphanDrafts(session: Session): void {
+  const state = getState();
+  const orphans = state.drafts.filter((d) => d.status === "pending" && !d.sessionId);
+  if (orphans.length === 0) return;
+  for (const d of orphans) d.sessionId = session.id;
+  session.chat.push({
+    role: "assistant",
+    text: orphans.length === 1 ? "Przygotowałem wiadomość. Sprawdź ją i kliknij Wyślij." : "Przygotowałem wiadomości. Sprawdź je i kliknij Wyślij.",
+    cards: orphans.map((d) => ({ kind: "draft" as const, draftId: d.id })),
+    at: now(),
+  });
+}
+
 export function chatHistory(session: Session) {
+  adoptOrphanDrafts(session);
   return session.chat.map((t) => ({ ...t, cards: expandCards(t.cards) }));
 }

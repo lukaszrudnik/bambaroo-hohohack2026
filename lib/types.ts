@@ -138,4 +138,5 @@ export type SeedData = {
   contacts: Contact[];
   messages: Message[];
   drafts?: Draft[];
+  bankReports?: BankReport[]; // e.g. an earlier report, so check_reported has something to find
 };
