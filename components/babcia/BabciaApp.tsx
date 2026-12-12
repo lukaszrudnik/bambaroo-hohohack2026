@@ -6,6 +6,7 @@
 // reply / forward / new message by hand, and Wnusio suggestions for the open message.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fuzzyScore } from "../../lib/fuzzy";
 import type { InboxView, QueueItem } from "../../lib/review";
 import type { Draft, OutboxItem } from "../../lib/types";
 import { api, ensureRole, usePoll } from "../../ui/api";
@@ -30,13 +31,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "email", label: "E-mail" },
 ];
 
-function fold(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ł/g, "l");
-}
 
 export function BabciaApp() {
   const [ready, setReady] = useState(false);
@@ -108,20 +102,21 @@ export function BabciaApp() {
   const messages = useMemo(() => all.map(withLocal), [all, withLocal]);
 
   const visible = useMemo(() => {
-    const q = fold(query.trim());
+    const q = query.trim();
     const channels = (["sms", "email"] as const).filter((c) => filters.has(c));
     return messages.filter((m) => {
       if (folder === "starred" && !m.starred) return false;
       if (filters.has("family") && m.senderKind !== "family") return false;
       if (channels.length && !channels.includes(m.channel as "sms" | "email")) return false;
       if (!q) return true;
-      return fold(`${m.fromName} ${m.fromAddress} ${m.subject ?? ""} ${m.body}`).includes(q);
+      // Forgiving: Polish cases, typos and numbers with or without spaces (lib/fuzzy.ts).
+      return fuzzyScore(q, `${m.fromName} ${m.fromAddress} ${m.subject ?? ""} ${m.body}`) > 0;
     });
   }, [messages, filters, query, folder]);
 
   const sentItems = useMemo(() => {
-    const q = fold(query.trim());
-    return (sent.data?.items ?? []).filter((o) => !q || fold(`${o.toName ?? ""} ${o.to} ${o.subject ?? ""} ${o.body}`).includes(q));
+    const q = query.trim();
+    return (sent.data?.items ?? []).filter((o) => !q || fuzzyScore(q, `${o.toName ?? ""} ${o.to} ${o.subject ?? ""} ${o.body}`) > 0);
   }, [sent.data, query]);
 
   const selected = messages.find((m) => m.id === selectedId) ?? visible[0] ?? null;

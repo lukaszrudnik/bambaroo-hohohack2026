@@ -4,6 +4,7 @@
 import { flag } from "../config";
 import { hideCodesForModel } from "../dlp";
 import { execute, type GateResult } from "../gate";
+import { wordScore, words } from "../fuzzy";
 import { normalizeText } from "../normalize";
 import type { State } from "../store";
 import type { ChatCard, Message, Recipient, Session } from "../types";
@@ -24,18 +25,10 @@ const STOPWORDS = new Set([
   "tego", "ktory", "ktora", "mnie", "moja", "moje", "moj", "jaki", "jaka", "jakie", "gdzie", "jest", "mam",
 ]);
 
-/** Prefix stem: crude, but enough for Polish inflection ("rachunkiem" ~ "rachunek"). */
-function stem(token: string): string {
-  if (token.length <= 4) return token;
-  if (token.length === 5) return token.slice(0, 4);
-  return token.slice(0, 5);
-}
-
 function searchTokens(query: string): string[] {
   return normalizeText(query)
     .split(/[^a-z0-9@.+-]+/)
-    .filter((t) => t.length >= 3 && !STOPWORDS.has(t))
-    .map(stem);
+    .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
 }
 
 export class ChatToolbox {
@@ -69,8 +62,10 @@ export class ChatToolbox {
     const tokens = searchTokens(query);
     const scored = this.pool()
       .map((m) => {
-        const hay = normalizeText([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
-        const score = tokens.length === 0 ? 1 : tokens.filter((t) => hay.includes(t)).length;
+        // Any query word may match, forgivingly (Polish cases, typos: lib/fuzzy.ts); better matches rank higher.
+        const hay = words([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
+        const score =
+          tokens.length === 0 ? 1 : tokens.reduce((sum, t) => sum + Math.max(0, ...hay.map((w) => wordScore(t, w))), 0);
         return { m, score };
       })
       .filter((x) => x.score > 0)

@@ -344,7 +344,40 @@
   flex-direction: column;
   gap: var(--space-3);
   font: var(--text-body);
-  white-space: pre-wrap;
+}
+
+/* Wnusio's answer (ui/markdown.tsx): short paragraphs and lists, generous spacing. */
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.md p,
+.md ul,
+.md ol {
+  margin: 0;
+}
+
+.md ul,
+.md ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: 1.4em;
+}
+
+.md li::marker {
+  font-weight: 700;
+}
+
+.md strong {
+  font-weight: 700;
+}
+
+.md__h {
+  font-size: 1.05em;
 }
 
 .chat__speak {
@@ -1066,6 +1099,58 @@
   min-height: 200px;
   resize: vertical;
   line-height: 1.5;
+}
+
+/* "Do" suggestions: people as big, readable rows under the field. */
+.recipient {
+  position: relative;
+}
+
+.recipient__list {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.14);
+}
+
+/* One person per row: the name, then relation and how they can be reached, on one line. */
+.recipient__option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: 12px var(--space-3);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.recipient__option[aria-selected="true"] {
+  background: var(--mark-selected);
+}
+
+.recipient__name {
+  flex: none;
+  font: var(--text-label);
+  font-weight: 700;
+}
+
+.recipient__meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.recipient__option[aria-selected="true"] .recipient__meta {
+  color: var(--ink-strong);
 }
 
 .compose__who {

@@ -10,6 +10,7 @@ import type { Channel, Draft } from "../../lib/types";
 import { api, ApiError } from "../../ui/api";
 import { longWhen } from "../../ui/format";
 import { Icon, MEDIUM_LABEL } from "../../ui/icons";
+import { ChatMarkdown, plainText } from "../../ui/markdown";
 import { startRecording, transcribe, useSpeaker, useVoiceStatus, type Recorder } from "../../ui/voice";
 import type { InboxMessage } from "./BabciaApp";
 
@@ -330,11 +331,11 @@ export function Chat({
             </div>
           ) : (
             <div key={t.key} className="chat__wnusio rise">
-              <p>{t.text}</p>
+              <ChatMarkdown text={t.text} />
               {t.text && (
                 <button
                   className="chat__speak"
-                  onClick={() => void speaker.speak(t.key, t.text)}
+                  onClick={() => void speaker.speak(t.key, plainText(t.text))}
                   aria-pressed={speaker.speakingId === t.key || speaker.loadingId === t.key}
                 >
                   <Icon name={speaker.speakingId === t.key || speaker.loadingId === t.key ? "stop" : "speaker"} size={22} />
