@@ -58,10 +58,11 @@ export async function handleChat(
   text: string,
   agent: ChatAgent = getChatAgent(),
   replyToMessageId?: string,
+  openMessageId?: string,
 ): Promise<ChatResponse> {
   const state = getState();
   adoptOrphanDrafts(session);
-  const tools = new ChatToolbox(state, session, text, replyToMessageId);
+  const tools = new ChatToolbox(state, session, text, replyToMessageId, openMessageId);
   let reply: string;
   try {
     reply = await agent.respond({ state, ownerName: state.account.ownerName, history: session.chat, text }, tools);

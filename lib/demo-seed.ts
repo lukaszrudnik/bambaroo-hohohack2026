@@ -67,6 +67,11 @@ export function demoSeed(): SeedData {
     account: {
       mode: "supervised",
       ownerName: "Halina Kowalska",
+      firstName: "Halina",
+      lastName: "Kowalska",
+      gender: "female",
+      pesel: "52031501243", // synthetic, valid check digit
+      idNumber: "AXK482116", // synthetic
       email: "halina.kowalska@poczta.test",
       phone: "+48 600 500 600",
       homeAddress: "ul. Kwiatowa 14/3, 00-001 Warszawa",

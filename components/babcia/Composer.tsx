@@ -5,7 +5,8 @@
 // send). The owner sends it herself. The server warns before the classic mistakes (a BLIK
 // code, family data to a stranger, a new address) and asks for a second click.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { fuzzyFilter } from "../../lib/fuzzy";
 import type { ComposeTemplate, ComposeWarning } from "../../lib/mail";
 import type { Channel, Draft, OutboxItem } from "../../lib/types";
 import { api, ApiError } from "../../ui/api";
@@ -19,8 +20,11 @@ export type ComposeStart =
 
 type Contact = { name: string; relation: string | null; address: string; channel: Channel; family: boolean };
 
-function channelOf(address: string): Channel {
-  return address.includes("@") ? "email" : "sms";
+/** The channel of a finished address; undefined while a name is still being typed ("Aga"). */
+function channelOf(address: string): Channel | undefined {
+  if (address.includes("@")) return "email";
+  if (/^[+\d][\d\s().-]{5,}$/.test(address.trim())) return "sms";
+  return undefined;
 }
 
 function keyOf(start: ComposeStart) {
@@ -53,6 +57,10 @@ export function Composer({
   const [problem, setProblem] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<ComposeWarning[] | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // "E-mail i SMS": the same message to both of the person's addresses.
+  const [both, setBoth] = useState(false);
+  // Addresses already sent in this attempt, so confirming a warning never sends twice.
+  const sentTo = useRef<Set<string>>(new Set());
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
 
@@ -128,13 +136,18 @@ export function Composer({
     el.style.height = `${Math.max(el.scrollHeight, 180)}px`;
   }, [body]);
 
-  const channel = to ? channelOf(to) : (template?.channel ?? "email");
+  // Typing a name must not switch the form to SMS (and hide the subject): only a real address decides.
+  const channel = (to && channelOf(to)) || template?.channel || "email";
+  const withEmail = channel === "email" || both;
   const norm = (a: string) => a.replace(/\s/g, "").toLowerCase();
   const contact = contacts.find((c) => norm(c.address) === norm(to));
   // The same person's other address (a family contact with phone and e-mail).
-  const person = draft?.toName ?? template?.toName;
-  const sameName = person ? contacts.filter((c) => c.family && c.name === person) : [];
-  const channelChoices = sameName.length > 1 && !forwardId ? sameName : [];
+  const person = draft?.toName ?? template?.toName ?? contact?.name;
+  const sameName = person ? contacts.filter((c) => c.name === person) : [];
+  const channelChoices =
+    sameName.length > 1 && !forwardId ? [...sameName].sort((a, b) => (a.channel === b.channel ? 0 : a.channel === "email" ? -1 : 1)) : [];
+  // Another person picked: back to one channel.
+  useEffect(() => setBoth(false), [person]);
   const toLocked = (isReply || Boolean(draft)) && channelChoices.length === 0;
 
   const title = draft
@@ -154,21 +167,31 @@ export function Composer({
     }
     setBusy(true);
     setProblem(null);
+    if (!confirm) sentTo.current = new Set();
+    // One address, or both of the person's (e-mail first, then SMS).
+    const targets = both && channelChoices.length > 1 ? channelChoices.map((c) => c.address) : [to.trim()];
     try {
-      const res = await api<{ item: OutboxItem }>("/api/babcia/compose", {
-        to: to.trim(),
-        subject: channel === "email" ? subject.trim() || undefined : undefined,
-        body,
-        replyToMessageId: replyToId,
-        forwardOfMessageId: forwardId,
-        includeQuote: isReply && channel === "email" && withQuote,
-        draftId: draft?.id,
-        confirm,
-      });
+      for (const [i, address] of targets.entries()) {
+        if (sentTo.current.has(address)) continue;
+        const isEmail = channelOf(address) === "email";
+        const res = await api<{ item: OutboxItem }>("/api/babcia/compose", {
+          to: address,
+          subject: isEmail ? subject.trim() || undefined : undefined,
+          body,
+          replyToMessageId: replyToId,
+          forwardOfMessageId: forwardId,
+          includeQuote: isReply && isEmail && withQuote,
+          // A Wnusio draft is one message: the first send closes it.
+          draftId: i === 0 ? draft?.id : undefined,
+          confirm,
+        });
+        sentTo.current.add(address);
+        onSent(res.item);
+      }
       setWarnings(null);
-      setDone(contact?.name ?? person ?? to.trim());
+      const name = contact?.name ?? person ?? to.trim();
+      setDone(targets.length > 1 ? `${name} (e-mail i SMS)` : name);
       if (draft) onDraftClosed?.({ ...draft, status: "sent" });
-      onSent(res.item);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.data?.warnings?.length) setWarnings(e.data.warnings as ComposeWarning[]);
       else setProblem(e instanceof ApiError ? e.message : "Nie udało się wysłać. Spróbuj jeszcze raz.");
@@ -254,31 +277,19 @@ export function Composer({
           </div>
         )}
 
-        <label className="compose__field">
-          <span className="compose__label">Do</span>
-          <input
-            ref={toRef}
-            className="compose__input"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            list="compose-contacts"
-            placeholder="Imię z listy, e-mail albo numer telefonu"
-            readOnly={toLocked}
-            autoComplete="off"
-          />
-          <datalist id="compose-contacts">
-            {contacts.map((c) => (
-              <option key={c.address} value={c.address}>
-                {c.name}
-                {c.relation ? ` (${c.relation})` : ""}
-              </option>
-            ))}
-          </datalist>
-        </label>
-        {to && (
+        <RecipientField
+          inputRef={toRef}
+          value={to}
+          onChange={setTo}
+          onPicked={() => requestAnimationFrame(() => bodyRef.current?.focus())}
+          contacts={contacts}
+          locked={toLocked}
+        />
+        {to && channelOf(to) && (
           <p className="compose__who">
-            <Icon name={channel} size={22} /> {contact ? `${contact.name}${contact.relation ? `, ${contact.relation}` : ""}` : "Spoza kontaktów"} ·{" "}
-            {MEDIUM_LABEL[channel]}
+            <Icon name={channel} size={26} />
+            <span className="compose__who-name">{contact ? contact.name : "Spoza kontaktów"}</span>
+            <span className="compose__who-meta">{[contact?.relation, both ? "E-mail i SMS" : MEDIUM_LABEL[channel]].filter(Boolean).join(" · ")}</span>
           </p>
         )}
 
@@ -289,9 +300,12 @@ export function Composer({
                 type="button"
                 key={c.address}
                 role="radio"
-                aria-checked={norm(to) === norm(c.address)}
+                aria-checked={!both && norm(to) === norm(c.address)}
                 className="pill"
-                onClick={() => setTo(c.address)}
+                onClick={() => {
+                  setBoth(false);
+                  setTo(c.address);
+                }}
               >
                 <span className="pill__check">
                   <Icon name="check" size={22} />
@@ -299,14 +313,31 @@ export function Composer({
                 {MEDIUM_LABEL[c.channel]}
               </button>
             ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={both}
+              className="pill"
+              onClick={() => {
+                setBoth(true);
+                setTo(channelChoices[0].address);
+              }}
+            >
+              <span className="pill__check">
+                <Icon name="check" size={22} />
+              </span>
+              E-mail i SMS
+            </button>
           </div>
         )}
 
-        {channel === "email" && (
+        {withEmail ? (
           <label className="compose__field">
             <span className="compose__label">Temat</span>
             <input className="compose__input" value={subject} onChange={(e) => setSubject(e.target.value)} />
           </label>
+        ) : (
+          <p className="compose__note">SMS nie ma tematu. Żeby dodać temat, wybierz wyżej E-mail.</p>
         )}
 
         <label className="compose__field compose__field--body">
@@ -320,7 +351,7 @@ export function Composer({
           />
         </label>
 
-        {isReply && channel === "email" && (
+        {isReply && withEmail && (
           <label className="compose__quote">
             <input type="checkbox" checked={withQuote} onChange={(e) => setWithQuote(e.target.checked)} />
             Dołącz treść wiadomości, na którą odpowiadasz
@@ -357,7 +388,7 @@ export function Composer({
         {!warnings && (
           <div className="compose__actions">
             <button type="submit" className="btn btn--primary" disabled={busy}>
-              <Icon name="sent" /> {busy ? "Wysyłam…" : channel === "sms" ? "Wyślij SMS" : "Wyślij e-mail"}
+              <Icon name="sent" /> {busy ? "Wysyłam…" : both ? "Wyślij e-mail i SMS" : channel === "sms" ? "Wyślij SMS" : "Wyślij e-mail"}
             </button>
             {draft && onCorrect && (
               <button type="button" className="btn btn--second" onClick={() => onCorrect(draft)} disabled={busy}>
@@ -371,5 +402,148 @@ export function Composer({
         )}
       </form>
     </section>
+  );
+}
+
+/** One person of the address book, with every address they can be reached at. */
+type Person = { name: string; relation: string | null; family: boolean; contacts: Contact[] };
+
+function people(contacts: Contact[]): Person[] {
+  const byKey = new Map<string, Person>();
+  for (const c of contacts) {
+    const key = `${c.name}|${c.relation ?? ""}`;
+    const p = byKey.get(key) ?? { name: c.name, relation: c.relation, family: c.family, contacts: [] };
+    p.contacts.push(c);
+    byKey.set(key, p);
+  }
+  // Family first; e-mail before SMS for a new message (the switch under the field changes it).
+  return [...byKey.values()]
+    .map((p) => ({ ...p, contacts: [...p.contacts].sort((a, b) => (a.channel === b.channel ? 0 : a.channel === "email" ? -1 : 1)) }))
+    .sort((a, b) => Number(b.family) - Number(a.family));
+}
+
+const isAddress = (v: string) => v.includes("@") || /^[+\d][\d\s().-]{5,}$/.test(v.trim());
+
+/**
+ * "Do": type a name, a relation ("wnuczka"), an e-mail or a number, and the matching people
+ * appear below, one row per person, big enough to tap. Matching forgives Polish cases and
+ * typos (lib/fuzzy.ts). The value is always an address: picking a person fills in theirs, and
+ * a typed name that fits exactly one person becomes that person when the field is left.
+ */
+function RecipientField({
+  inputRef,
+  value,
+  onChange,
+  onPicked,
+  contacts,
+  locked,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange: (v: string) => void;
+  onPicked: () => void;
+  contacts: Contact[];
+  locked: boolean;
+}) {
+  const id = useId();
+  const listId = `${id}-people`;
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const norm = (a: string) => a.replace(/\s/g, "").toLowerCase();
+  const exact = contacts.some((c) => norm(c.address) === norm(value));
+  const all = useMemo(() => people(contacts), [contacts]);
+  const matches = useMemo(() => {
+    if (!value.trim()) return all.filter((p) => p.family).slice(0, 3);
+    return fuzzyFilter(all, value, (p) => `${p.name} ${p.relation ?? ""} ${p.contacts.map((c) => c.address).join(" ")}`).slice(0, 4);
+  }, [all, value]);
+  const show = open && !locked && !exact && matches.length > 0;
+
+  useEffect(() => setActive(0), [value]);
+
+  function pick(p: Person) {
+    onChange(p.contacts[0].address);
+    setOpen(false);
+    onPicked();
+  }
+
+  function resolveTyped() {
+    setOpen(false);
+    if (locked || exact || !value.trim() || isAddress(value)) return;
+    if (matches.length === 1) onChange(matches[0].contacts[0].address);
+  }
+
+  return (
+    <div className="compose__field">
+      <label className="compose__label" htmlFor={`${id}-to`}>
+        Do
+      </label>
+      <div className="recipient">
+        <input
+          id={`${id}-to`}
+          ref={inputRef}
+          className="compose__input"
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={resolveTyped}
+          onKeyDown={(e) => {
+            if (!show) {
+              if (e.key === "ArrowDown") setOpen(true);
+              return;
+            }
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActive((i) => (i + 1) % matches.length);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((i) => (i - 1 + matches.length) % matches.length);
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              pick(matches[active]);
+            } else if (e.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+          placeholder="Wpisz imię, e-mail albo numer"
+          readOnly={locked}
+          autoComplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={show}
+          aria-controls={listId}
+          aria-activedescendant={show ? `${listId}-${active}` : undefined}
+        />
+        {show && (
+          <ul className="recipient__list" id={listId} role="listbox" aria-label="Osoby">
+            {matches.map((p, i) => (
+              <li
+                key={`${p.name}|${p.relation ?? ""}`}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className="recipient__option"
+                // mousedown, so the field does not lose focus and close the list first
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(p);
+                }}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span className="recipient__name">{p.name}</span>
+                <span className="recipient__meta">
+                  {[p.relation, p.contacts.length > 1 ? p.contacts.map((c) => MEDIUM_LABEL[c.channel]).join(" i ") : p.contacts[0].address]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }

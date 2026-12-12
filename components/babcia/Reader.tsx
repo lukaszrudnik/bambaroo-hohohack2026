@@ -19,7 +19,6 @@ export function Reader({
   onReply,
   onForward,
   onAsk,
-  onStar,
   onUnread,
   onBack,
 }: {
@@ -29,7 +28,6 @@ export function Reader({
   onReply: (m: InboxMessage) => void;
   onForward: (m: InboxMessage) => void;
   onAsk: (text: string, m: InboxMessage) => void;
-  onStar: (m: InboxMessage) => void;
   onUnread: (m: InboxMessage) => void;
   onBack: () => void;
 }) {
@@ -63,14 +61,6 @@ export function Reader({
       <article key={message.id} className="hc-read__article fade">
         <div className="hc-read__top">
           <h2 className="hc-title">{message.subject || name}</h2>
-          <button
-            className={`hc-star${message.starred ? " hc-star--on" : ""}`}
-            aria-pressed={message.starred}
-            aria-label={message.starred ? "Usuń z ważnych" : "Oznacz jako ważne"}
-            onClick={() => onStar(message)}
-          >
-            <Icon name="star" size={30} />
-          </button>
         </div>
 
         <dl className="mailhead">
@@ -213,7 +203,13 @@ export function SentReader({ item, onBack, onOpenOriginal }: { item: OutboxItem 
             <dt>Kiedy</dt>
             <dd>
               <Icon name={item.channel} size={22} /> {MEDIUM_LABEL[item.channel]} · {longWhen(item.at)}
-              {item.via === "chat" ? " · przygotował Wnusio" : item.via === "chat-confirmed" ? " · wysłał Wnusio po Twoim potwierdzeniu" : ""}
+              {item.sentBy === "assistant"
+                ? " · wysłał Wnusio na Twoją prośbę"
+                : item.via === "chat"
+                  ? " · przygotował Wnusio"
+                  : item.via === "chat-confirmed"
+                    ? " · wysłał Wnusio po Twoim potwierdzeniu"
+                    : ""}
             </dd>
           </div>
         </dl>

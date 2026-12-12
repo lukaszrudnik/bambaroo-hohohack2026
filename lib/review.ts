@@ -65,7 +65,8 @@ export function inboxView(): InboxView {
       starred: Boolean(m.starred),
       repliedAt: m.repliedAt,
       replies: state.outbox
-        .filter((o) => o.sentBy === "grandma" && o.replyToMessageId === m.id)
+        // Her replies, including the ones Wnusio sent to family for her.
+        .filter((o) => o.replyToMessageId === m.id)
         .map((o) => ({ id: o.id, to: o.to, channel: o.channel, subject: o.subject, body: o.body, at: o.at, via: o.via })),
     })),
     unreadCount: visible.filter((m) => !m.readAt).length,

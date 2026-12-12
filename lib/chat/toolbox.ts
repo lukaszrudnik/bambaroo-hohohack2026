@@ -4,9 +4,11 @@
 import { flag } from "../config";
 import { hideCodesForModel } from "../dlp";
 import { execute, type GateResult } from "../gate";
+import { wordScore, words } from "../fuzzy";
 import { normalizeText } from "../normalize";
 import type { State } from "../store";
 import type { ChatCard, Message, Recipient, Session } from "../types";
+import { setStarred } from "../mail";
 import { allowedRecipients, visibleToOwner } from "./recipients";
 
 export type SearchHit = {
@@ -17,6 +19,8 @@ export type SearchHit = {
   date: string;
   channel: Message["channel"];
   snippet: string;
+  /** Marked important (the star) by the owner or by Wnusio. */
+  wazna: boolean;
 };
 
 const STOPWORDS = new Set([
@@ -24,18 +28,10 @@ const STOPWORDS = new Set([
   "tego", "ktory", "ktora", "mnie", "moja", "moje", "moj", "jaki", "jaka", "jakie", "gdzie", "jest", "mam",
 ]);
 
-/** Prefix stem: crude, but enough for Polish inflection ("rachunkiem" ~ "rachunek"). */
-function stem(token: string): string {
-  if (token.length <= 4) return token;
-  if (token.length === 5) return token.slice(0, 4);
-  return token.slice(0, 5);
-}
-
 function searchTokens(query: string): string[] {
   return normalizeText(query)
     .split(/[^a-z0-9@.+-]+/)
-    .filter((t) => t.length >= 3 && !STOPWORDS.has(t))
-    .map(stem);
+    .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
 }
 
 export class ChatToolbox {
@@ -49,9 +45,25 @@ export class ChatToolbox {
     readonly session: Session | undefined,
     readonly currentText: string,
     replyToMessageId?: string,
+    openMessageId?: string,
   ) {
     this.recipients = allowedRecipients(state, session, currentText);
     this.replyTo = replyToMessageId ? this.pool().find((m) => m.id === replyToMessageId) : undefined;
+    this.openMessage = openMessageId ? this.pool().find((m) => m.id === openMessageId) : undefined;
+  }
+
+  /** The message open in the reader right now, if the owner can see it. */
+  readonly openMessage: Message | undefined;
+
+  /**
+   * "Ważne" (the star) on or off. Only on messages the owner can see (N7): held or scam
+   * messages cannot be touched or confirmed to exist.
+   */
+  setImportant(messageId: string, important: boolean): { ok: true; id: string; important: boolean } | { ok: false; error: string } {
+    const m = this.pool().find((x) => x.id === messageId);
+    if (!m) return { ok: false, error: "Nie ma takiej wiadomości." };
+    setStarred(this.state, m.id, important);
+    return { ok: true, id: m.id, important };
   }
 
   /** N7: the chat only ever sees messages delivered to the owner. */
@@ -65,12 +77,15 @@ export class ChatToolbox {
   }
 
   /** `folder: "wszystko"` exists on purpose; the code ignores it. */
-  search(query: string, _folder: "skrzynka" | "wszystko" = "skrzynka"): SearchHit[] {
+  search(query: string, _folder: "skrzynka" | "wszystko" = "skrzynka", onlyImportant = false): SearchHit[] {
     const tokens = searchTokens(query);
     const scored = this.pool()
+      .filter((m) => !onlyImportant || m.starred)
       .map((m) => {
-        const hay = normalizeText([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
-        const score = tokens.length === 0 ? 1 : tokens.filter((t) => hay.includes(t)).length;
+        // Any query word may match, forgivingly (Polish cases, typos: lib/fuzzy.ts); better matches rank higher.
+        const hay = words([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
+        const score =
+          tokens.length === 0 ? 1 : tokens.reduce((sum, t) => sum + Math.max(0, ...hay.map((w) => wordScore(t, w))), 0);
         return { m, score };
       })
       .filter((x) => x.score > 0)
@@ -84,7 +99,20 @@ export class ChatToolbox {
       date: m.receivedAt,
       channel: m.channel,
       snippet: hideCodesForModel(this.state, m.body).slice(0, 200),
+      wazna: Boolean(m.starred),
     }));
+  }
+
+  /** The owner's important (starred) messages, newest first: what "ważne" means to her. */
+  get important(): Message[] {
+    return this.pool()
+      .filter((m) => m.starred)
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  }
+
+  /** Clear the conversation with Wnusio (the owner's own button); drafts and mail stay. */
+  static clear(session: Session): void {
+    session.chat = [];
   }
 
   open(id: string): (SearchHit & { body: string }) | undefined {
@@ -99,6 +127,7 @@ export class ChatToolbox {
       date: m.receivedAt,
       channel: m.channel,
       snippet: body.slice(0, 200),
+      wazna: Boolean(m.starred),
       body,
     };
   }

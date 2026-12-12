@@ -2,10 +2,12 @@
 
 import { z } from "zod";
 import { changeMode, switchRole } from "../auth";
+import { ChatToolbox } from "../chat/toolbox";
 import { chatHistory, handleChat } from "../chat/chat";
 import { getFlags, getModelConfig, isDemoMode, isScriptedAttack } from "../config";
 import { draftChannels, execute } from "../gate";
 import { addressBook, composeAndSend, ComposeSchema, composeTemplate, sentItems, setRead, setStarred, suggestionsFor, visibleMessage } from "../mail";
+import { profileOf, ProfileSchema, saveProfile } from "../profile";
 import { inboxView, releaseMessage, reportMessage, reviewQueue } from "../review";
 import { routeInbound } from "../router/route";
 import { getState, resetState, UnknownScenarioError } from "../store";
@@ -81,7 +83,8 @@ export async function getSessionInfo(req: Request): Promise<Response> {
 
 /** GET /api/account - mode and caregiver, for the settings. */
 export async function getAccount(req: Request): Promise<Response> {
-  if (!currentSession(req)) return error(401, "Brak sesji. Wybierz rolę.");
+  const session = currentSession(req);
+  if (!session) return error(401, "Brak sesji. Wybierz rolę.");
   const state = getState();
   const { account } = state;
   const caregiver = account.caregiverContactId ? state.contacts.find((c) => c.id === account.caregiverContactId) : undefined;
@@ -91,7 +94,24 @@ export async function getAccount(req: Request): Promise<Response> {
     caregiver: caregiver ? { id: caregiver.id, name: caregiver.name, relation: caregiver.relation } : null,
     hasCaregiverCode: Boolean(account.caregiverPinHash),
     family: state.contacts.filter((c) => c.kind === "family").map((c) => ({ id: c.id, name: c.name, relation: c.relation })),
+    // Her personal data, only to her own session.
+    profile: session.role === "babcia" ? profileOf(state) : null,
   });
+}
+
+/** POST /api/account/profile - the owner's personal data (Settings > "Twoje dane"). */
+export async function postProfile(req: Request): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return error(400, "Niepoprawny JSON.");
+  }
+  const parsed = ProfileSchema.safeParse(raw);
+  if (!parsed.success) return error(400, parsed.error.issues[0]?.message ?? "Niepoprawne dane.");
+  return json({ profile: saveProfile(getState(), parsed.data) });
 }
 
 const ModeSchema = z.object({
@@ -126,6 +146,8 @@ const ChatSchema = z.object({
   message: z.string().trim().min(1).max(2000),
   /** Set by the "Odpisz" button: the message being answered. */
   replyToMessageId: z.string().optional(),
+  /** The message open in the reader, so "this message" means something to Wnusio. */
+  openMessageId: z.string().optional(),
 });
 
 /** POST /api/babcia/chat {message} -> {reply, cards} */
@@ -135,7 +157,16 @@ export async function postChat(req: Request): Promise<Response> {
   if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
   const body = await parseBody(req, ChatSchema);
   if (body instanceof Response) return body;
-  return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId));
+  return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId, body.openMessageId));
+}
+
+/** POST /api/babcia/chat/clear - the owner clears her conversation with Wnusio. */
+export async function postChatClear(req: Request): Promise<Response> {
+  const auth = authorize(req, "chat");
+  if (auth instanceof Response) return auth;
+  if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
+  ChatToolbox.clear(auth.session);
+  return json({ turns: [] });
 }
 
 /** GET /api/babcia/chat - history of this session. */

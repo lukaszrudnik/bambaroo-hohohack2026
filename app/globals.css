@@ -24,6 +24,7 @@
   --line-soft: #c4c4c4;
   --action-base: #000000;
   --mark-selected: #ffe45c;
+  --mark-soft: #fff7cf;
   --state-ok-ink: #17663f;
   --state-ok-bg: #e4f3ea;
   --border-width: 2px;
@@ -49,6 +50,7 @@
   --line-soft: #e8e8e4;
   --action-base: #17171a;
   --mark-selected: #fff0a8;
+  --mark-soft: #fffae3;
   --state-ok-ink: #17663f;
   --state-ok-bg: #e4f3ea;
   --state-scam-ink: #a4281b;

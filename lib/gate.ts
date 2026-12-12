@@ -156,6 +156,8 @@ function sendMessage(state: State, actor: Extract<Actor, { kind: "assistant" }>,
     at: now(),
   };
   state.outbox.push(item);
+  const answered = a.replyToMessageId ? findMessage(state, a.replyToMessageId) : undefined;
+  if (answered) answered.repliedAt = item.at;
   audit(state, { actor: "assistant", action: "send_message", allowed: true, detail: `${item.id} do ${item.to}` });
   return { ok: true, outbox: item };
 }

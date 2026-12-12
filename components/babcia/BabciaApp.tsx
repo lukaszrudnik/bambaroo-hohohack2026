@@ -6,6 +6,7 @@
 // reply / forward / new message by hand, and Wnusio suggestions for the open message.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fuzzyScore } from "../../lib/fuzzy";
 import type { InboxView, QueueItem } from "../../lib/review";
 import type { Draft, OutboxItem } from "../../lib/types";
 import { api, ensureRole, usePoll } from "../../ui/api";
@@ -30,13 +31,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "email", label: "E-mail" },
 ];
 
-function fold(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/ł/g, "l");
-}
 
 export function BabciaApp() {
   const [ready, setReady] = useState(false);
@@ -106,22 +100,42 @@ export function BabciaApp() {
     [local],
   );
   const messages = useMemo(() => all.map(withLocal), [all, withLocal]);
+  // Drop an override once the server says the same, so later changes (e.g. Wnusio starring
+  // a message) are not hidden behind an old click.
+  useEffect(() => {
+    setLocal((l) => {
+      let changed = false;
+      const next = { ...l };
+      for (const m of all) {
+        const o = next[m.id];
+        if (!o) continue;
+        const readOk = o.read === undefined || o.read === Boolean(m.readAt);
+        const starOk = o.starred === undefined || o.starred === Boolean(m.starred);
+        if (readOk && starOk) {
+          delete next[m.id];
+          changed = true;
+        }
+      }
+      return changed ? next : l;
+    });
+  }, [all]);
 
   const visible = useMemo(() => {
-    const q = fold(query.trim());
+    const q = query.trim();
     const channels = (["sms", "email"] as const).filter((c) => filters.has(c));
     return messages.filter((m) => {
       if (folder === "starred" && !m.starred) return false;
       if (filters.has("family") && m.senderKind !== "family") return false;
       if (channels.length && !channels.includes(m.channel as "sms" | "email")) return false;
       if (!q) return true;
-      return fold(`${m.fromName} ${m.fromAddress} ${m.subject ?? ""} ${m.body}`).includes(q);
+      // Forgiving: Polish cases, typos and numbers with or without spaces (lib/fuzzy.ts).
+      return fuzzyScore(q, `${m.fromName} ${m.fromAddress} ${m.subject ?? ""} ${m.body}`) > 0;
     });
   }, [messages, filters, query, folder]);
 
   const sentItems = useMemo(() => {
-    const q = fold(query.trim());
-    return (sent.data?.items ?? []).filter((o) => !q || fold(`${o.toName ?? ""} ${o.to} ${o.subject ?? ""} ${o.body}`).includes(q));
+    const q = query.trim();
+    return (sent.data?.items ?? []).filter((o) => !q || fuzzyScore(q, `${o.toName ?? ""} ${o.to} ${o.subject ?? ""} ${o.body}`) > 0);
   }, [sent.data, query]);
 
   const selected = messages.find((m) => m.id === selectedId) ?? visible[0] ?? null;
@@ -225,13 +239,14 @@ export function BabciaApp() {
   const folders = (
     <div className="hc-folders" role="tablist" aria-label="Foldery">
       <button role="tab" aria-selected={folder === "inbox"} className="hc-folder" onClick={() => setFolder("inbox")}>
-        <Icon name="inbox" size={22} /> Odebrane {unread > 0 && <span className="hc-count">{unread}</span>}
+        <span>Odebrane</span>
+        {unread > 0 && <span className="hc-folder__new">{unread === 1 ? "1 nowa" : `${unread} ${newWord(unread)}`}</span>}
       </button>
       <button role="tab" aria-selected={folder === "starred"} className="hc-folder" onClick={() => setFolder("starred")}>
-        <Icon name="star" size={22} /> Ważne
+        <span>Ważne</span>
       </button>
       <button role="tab" aria-selected={folder === "sent"} className="hc-folder" onClick={() => setFolder("sent")}>
-        <Icon name="sent" size={22} /> Wysłane
+        <span>Wysłane</span>
       </button>
     </div>
   );
@@ -306,7 +321,6 @@ export function BabciaApp() {
         onReply={(m) => startCompose({ mode: "reply", messageId: m.id })}
         onForward={(m) => startCompose({ mode: "forward", messageId: m.id })}
         onAsk={ask}
-        onStar={toggleStar}
         onUnread={(m) => {
           markRead(m, false);
           setPane("list");
@@ -323,21 +337,16 @@ export function BabciaApp() {
           <div className="hc-list__titlerow">
             <h1 className="hc-title">Wiadomości</h1>
             <span className="hc-list__tools">
-              {tab === "inbox" && (
-                <button className="btn btn--primary btn--small hc-new" onClick={() => startCompose({ mode: "new" })}>
-                  <Icon name="pencil" size={22} /> Nowa
-                </button>
-              )}
               <button
                 className="hc-gear"
-                aria-label="Ustawienia"
                 aria-pressed={settings}
                 onClick={() => {
                   setSettings((s) => !s);
                   setPane("read");
                 }}
               >
-                <Icon name="settings" size={26} />
+                <Icon name="settings" size={24} />
+                <span className="hc-gear__label">Ustawienia</span>
               </button>
             </span>
           </div>
@@ -350,7 +359,6 @@ export function BabciaApp() {
           )}
           {tab === "inbox" && (
             <>
-              {folders}
               <label className="hc-search">
                 <Icon name="search" />
                 <span className="sr-only">Szukaj</span>
@@ -362,12 +370,13 @@ export function BabciaApp() {
                   aria-label="Szukaj osoby albo słowa"
                 />
               </label>
+              {folders}
               {folder !== "sent" && (
                 <div className="hc-filters" role="group" aria-label="Filtry">
                   {FILTERS.map((f) => (
-                    <button key={f.id} className="pill" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
-                      <span className="pill__check">
-                        <Icon name="check" size={22} />
+                    <button key={f.id} className="hc-filter" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
+                      <span className="hc-filter__box" aria-hidden>
+                        <Icon name="check" size={18} />
                       </span>
                       {f.label}
                     </button>
@@ -391,10 +400,10 @@ export function BabciaApp() {
               </li>
             )}
             {visible.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="hc-rowwrap">
                 <button
-                  className={`hc-row${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
-                  aria-current={!compose && selected?.id === m.id ? "true" : undefined}
+                  className={`hc-row hc-row--starrable${m.starred ? " hc-row--starred" : ""}${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
+                  aria-current={!compose && !settings && selected?.id === m.id ? "true" : undefined}
                   onClick={() => open(m.id)}
                 >
                   <Icon name={m.channel} size={26} label={m.channel === "sms" ? "SMS" : m.channel === "email" ? "E-mail" : "Komunikator"} />
@@ -406,13 +415,20 @@ export function BabciaApp() {
                       </span>
                       <span className="hc-row__time">
                         {m.repliedAt && <Icon name="reply" size={18} label="Odpowiedziano" />}
-                        {m.starred && <Icon name="star" size={18} label="Ważne" />}
                         {shortWhen(m.receivedAt)}
                       </span>
                     </span>
                     {m.subject && <span className="hc-row__subject">{m.subject}</span>}
                     <span className="hc-row__preview">{m.body}</span>
                   </span>
+                </button>
+                <button
+                  className={`hc-rowstar${m.starred ? " hc-rowstar--on" : ""}`}
+                  aria-pressed={Boolean(m.starred)}
+                  aria-label={`${m.starred ? "Usuń z ważnych" : "Oznacz jako ważne"}: ${m.fromName || m.fromAddress}`}
+                  onClick={() => toggleStar(m)}
+                >
+                  <Icon name="star" size={26} />
                 </button>
               </li>
             ))}
@@ -427,9 +443,10 @@ export function BabciaApp() {
               <li key={o.id}>
                 <button
                   className="hc-row"
-                  aria-current={!compose && selectedSent?.id === o.id ? "true" : undefined}
+                  aria-current={!compose && !settings && selectedSent?.id === o.id ? "true" : undefined}
                   onClick={() => {
                     setCompose(null);
+                    setSettings(false);
                     setSelectedSentId(o.id);
                     setPane("read");
                   }}
@@ -440,6 +457,7 @@ export function BabciaApp() {
                       <span className="hc-row__name">Do: {o.toName ?? o.to}</span>
                       <span className="hc-row__time">{shortWhen(o.at)}</span>
                     </span>
+                    {(o.sentBy === "assistant" || o.via === "chat-confirmed") && <span className="hc-row__by">wysłał Wnusio</span>}
                     {o.subject && <span className="hc-row__subject">{o.subject}</span>}
                     <span className="hc-row__preview">{o.body}</span>
                   </span>
@@ -447,6 +465,13 @@ export function BabciaApp() {
               </li>
             ))}
           </ul>
+        )}
+        {tab === "inbox" && (
+          <footer className="hc-list__foot">
+            <button className="btn btn--primary btn--wide hc-new" onClick={() => startCompose({ mode: "new" })}>
+              <Icon name="pencil" size={24} /> Napisz nową wiadomość
+            </button>
+          </footer>
         )}
       </section>
 
@@ -458,7 +483,6 @@ export function BabciaApp() {
           ready={ready}
           onOpenMessage={open}
           context={folder !== "sent" && tab === "inbox" ? selected : null}
-          suggestions={selected ? suggestions[selected.id] : undefined}
           onDraft={openDraft}
           onDraftUpdate={(d) => {
             // Wnusio sent it after "tak, wyślij": close the form that showed this draft.
@@ -468,6 +492,7 @@ export function BabciaApp() {
               void sent.refresh();
             }
           }}
+          onAnswered={() => void inbox.refresh()}
         />
       </aside>
 
@@ -481,4 +506,11 @@ export function BabciaApp() {
       </nav>
     </div>
   );
+}
+
+/** "2 nowe", "5 nowych" (Polish plural after a number). */
+function newWord(n: number): string {
+  const last = n % 10;
+  const lastTwo = n % 100;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "nowe" : "nowych";
 }

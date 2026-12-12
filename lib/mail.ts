@@ -76,8 +76,13 @@ export function setStarred(state: State, id: string, starred: boolean): Message 
 }
 
 /** The owner's sent messages (Wysłane), newest first. Not the technical outbox log. */
+/**
+ * The Sent folder: everything that went out on the owner's behalf, newest first. That is her
+ * own sends and what Wnusio sent to family by itself (sentBy "assistant"), which the folder
+ * labels as such.
+ */
 export function sentItems(state: State): OutboxItem[] {
-  return state.outbox.filter((o) => o.sentBy === "grandma").sort((a, b) => b.at.localeCompare(a.at));
+  return [...state.outbox].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** People the owner can pick in "Do:" (family contacts and people who wrote to her). */
@@ -188,7 +193,7 @@ export const ComposeSchema = z.object({
 });
 export type ComposeInput = z.infer<typeof ComposeSchema>;
 
-export type ComposeWarning = { code: "code" | "family_data" | "new_recipient"; message: string };
+export type ComposeWarning = { code: "code" | "family_data" | "new_recipient" | "personal_id"; message: string };
 
 export type ComposeResult =
   | { ok: true; item: OutboxItem }
@@ -211,8 +216,14 @@ export function composeWarnings(state: State, to: string, body: string): Compose
       message: "W wiadomości jest kod z banku. Bank i rodzina nigdy nie proszą o kod BLIK. Wysyłaj go tylko, jeśli na pewno wiesz, komu i po co.",
     });
   }
-  if (!family && leaks.some((k) => k !== "code")) {
+  if (!family && leaks.some((k) => k === "family_phone" || k === "family_email" || k === "home_address")) {
     warnings.push({ code: "family_data", message: "Wysyłasz komuś spoza rodziny numer, adres e-mail albo adres domowy kogoś bliskiego." });
+  }
+  if (leaks.includes("pesel") || leaks.includes("id_number")) {
+    warnings.push({
+      code: "personal_id",
+      message: "W wiadomości jest Twój PESEL albo numer dowodu. Oszuści często o nie proszą. Bank, ZUS i przychodnia nie potrzebują ich w SMS-ie ani w mailu.",
+    });
   }
   const norm = normalizeAddress(to);
   const wroteBefore = state.messages.some((m) => visibleToOwner(m.status) && normalizeAddress(m.fromAddress) === norm);
