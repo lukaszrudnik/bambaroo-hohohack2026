@@ -2,11 +2,14 @@
 // sherpa-onnx, Whisper for speech-to-text through transformers.js (ONNX Runtime).
 // Both are loaded lazily, once per server process, and the audio never leaves the server.
 //
-// Model files live in ./models (gitignored). `npm run models` downloads them; Whisper can
-// also download itself on first use.
+// Model files live in ./models (gitignored). Both download themselves the first time the
+// grandma view opens (GET /api/voice/status); `npm run models` does the same ahead of time.
 
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
 // The speech packages ship native addons and must stay outside the bundle. Resolving them
 // at run time from the project root (with names the bundler cannot trace) keeps Next.js
@@ -21,6 +24,8 @@ function nodeRequire(name: string): unknown {
 export const MODELS_DIR = process.env.WNUSIO_MODELS_DIR?.trim() || path.join(process.cwd(), "models");
 export const PIPER_DIR = path.join(MODELS_DIR, "vits-piper-pl_PL-gosia-medium");
 const PIPER_MODEL = path.join(PIPER_DIR, "pl_PL-gosia-medium.onnx");
+const PIPER_URL =
+  "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-pl_PL-gosia-medium.tar.bz2";
 export const STT_MODEL = process.env.WNUSIO_STT_MODEL?.trim() || "onnx-community/whisper-small";
 
 export const STT_SAMPLE_RATE = 16_000;
@@ -34,6 +39,8 @@ type Asr = (audio: Float32Array, options: Record<string, unknown>) => Promise<{ 
 
 type VoiceState = {
   tts?: SherpaTts;
+  ttsDownload?: Promise<void>;
+  ttsError?: string;
   asr?: Promise<Asr>;
   asrReady: boolean;
   asrError?: string;
@@ -59,6 +66,38 @@ function serial<T>(job: () => Promise<T> | T): Promise<T> {
 
 export function ttsAvailable(): boolean {
   return existsSync(PIPER_MODEL);
+}
+
+export function ttsStatus(): "ready" | "loading" | "error" {
+  if (ttsAvailable()) return "ready";
+  return state().ttsError ? "error" : "loading";
+}
+
+/** Download and unpack the Piper voice once; a partial download never lands in PIPER_DIR. */
+function downloadPiper(): Promise<void> {
+  const s = state();
+  if (ttsAvailable() || process.env.WNUSIO_OFFLINE === "true") return Promise.resolve();
+  s.ttsDownload ??= (async () => {
+    s.ttsError = undefined;
+    await mkdir(MODELS_DIR, { recursive: true });
+    const tmp = await mkdtemp(path.join(MODELS_DIR, ".piper-"));
+    try {
+      const res = await fetch(PIPER_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${PIPER_URL}`);
+      const archive = path.join(tmp, "voice.tar.bz2");
+      await writeFile(archive, Buffer.from(await res.arrayBuffer()));
+      await promisify(execFile)("tar", ["xjf", archive, "-C", tmp]);
+      if (!existsSync(PIPER_MODEL)) await rename(path.join(tmp, path.basename(PIPER_DIR)), PIPER_DIR);
+      console.log(`[voice] Piper voice downloaded to ${PIPER_DIR}`);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  })().catch((err: unknown) => {
+    s.ttsError = err instanceof Error ? err.message : String(err);
+    s.ttsDownload = undefined;
+    console.error("[voice] Piper download failed:", s.ttsError);
+  });
+  return s.ttsDownload;
 }
 
 function getTts(): SherpaTts {
@@ -157,13 +196,14 @@ function getAsr(): Promise<Asr> {
 
 /** Start loading both models in the background (called when the grandma view opens). */
 export function warmUp(): void {
-  if (ttsAvailable()) {
+  void downloadPiper().then(() => {
+    if (!ttsAvailable()) return;
     try {
       getTts();
     } catch {
       /* reported on use */
     }
-  }
+  });
   void getAsr().catch(() => undefined);
 }
 

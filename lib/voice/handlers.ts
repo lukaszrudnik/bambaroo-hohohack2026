@@ -2,19 +2,19 @@
 // may use them: they are CPU-heavy and should not be an open endpoint.
 
 import { authorize, error, json } from "../http/util";
-import { STT_MAX_SECONDS, STT_MODEL, STT_SAMPLE_RATE, sttStatus, synthesize, transcribe, ttsAvailable, TTS_MAX_CHARS, warmUp } from "./engine";
+import { STT_MAX_SECONDS, STT_MODEL, STT_SAMPLE_RATE, sttStatus, synthesize, transcribe, ttsAvailable, ttsStatus, TTS_MAX_CHARS, warmUp } from "./engine";
 
 /** GET /api/voice/status - what is available; also starts loading the models. */
 export async function getVoiceStatus(): Promise<Response> {
   warmUp();
-  return json({ tts: ttsAvailable(), stt: sttStatus(), sttModel: STT_MODEL });
+  return json({ tts: ttsAvailable(), ttsStatus: ttsStatus(), stt: sttStatus(), sttModel: STT_MODEL });
 }
 
 /** POST /api/voice/tts {text} -> audio/wav */
 export async function postTts(req: Request): Promise<Response> {
   const auth = authorize(req, "chat");
   if (auth instanceof Response) return auth;
-  if (!ttsAvailable()) return error(503, "Głos nie jest zainstalowany. Uruchom: npm run models");
+  if (!ttsAvailable()) return error(503, "Głos jeszcze się pobiera. Spróbuj za chwilę.");
   let text = "";
   try {
     text = String((await req.json())?.text ?? "").trim();

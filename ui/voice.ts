@@ -11,9 +11,21 @@ export type VoiceStatus = { tts: boolean; stt: "ready" | "loading" | "idle" | "e
 
 let statusPromise: Promise<VoiceStatus | null> | null = null;
 
-/** Asks the server once per page load; this also warms the models up. */
+/**
+ * Asks the server (which also starts downloading/loading the models). The answer is kept
+ * once the voice is ready; until then every call asks again, so the local voice takes over
+ * from the browser voice as soon as its download finishes.
+ */
 export function voiceStatus(): Promise<VoiceStatus | null> {
-  statusPromise ??= api<VoiceStatus>("/api/voice/status").catch(() => null);
+  statusPromise ??= api<VoiceStatus>("/api/voice/status")
+    .then((s) => {
+      if (!s.tts) statusPromise = null;
+      return s;
+    })
+    .catch(() => {
+      statusPromise = null;
+      return null;
+    });
   return statusPromise;
 }
 
