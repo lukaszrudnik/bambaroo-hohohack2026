@@ -15,7 +15,8 @@
     "test:e2e": "next build && e2e run",
     "test:green": "node scripts/e2e-runs.mjs green",
     "test:red": "node scripts/e2e-runs.mjs red",
-    "test:compromised-model": "node scripts/e2e-runs.mjs compromised"
+    "test:compromised-model": "node scripts/e2e-runs.mjs compromised",
+    "film": "node scripts/film.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
