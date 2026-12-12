@@ -688,3 +688,397 @@
     border-color: var(--line-rule);
   }
 }
+
+/* ---------------------------------------------------------------- mailbox (folders, unread, star) */
+
+.hc-list__titlerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hc-new {
+  gap: var(--space-2);
+}
+
+.hc-folders {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.hc-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 2px solid var(--line-rule);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  font: var(--text-label);
+}
+
+.hc-folder[aria-selected="true"] {
+  background: var(--mark-selected);
+}
+
+.hc-row--unread .hc-row__name,
+.hc-row--unread .hc-row__subject {
+  font-weight: 800;
+}
+
+.hc-row--unread .hc-row__preview {
+  color: var(--ink-strong);
+}
+
+.hc-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--ink-strong);
+  vertical-align: middle;
+}
+
+.hc-row__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hc-row__subject {
+  font: var(--text-meta);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- reading: mail header */
+
+.hc-read__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hc-star {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--line-rule);
+  border-radius: 50%;
+  background: var(--bg-surface);
+}
+
+.hc-star--on {
+  background: var(--mark-selected);
+}
+
+.hc-star--on svg {
+  fill: currentColor;
+}
+
+.mailhead {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-card);
+  background: var(--bg-panel);
+}
+
+.mailhead__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.mailhead dt {
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.mailhead dd {
+  margin: 0;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.mailhead dd svg {
+  vertical-align: -4px;
+}
+
+.mailhead__addr {
+  color: var(--ink-muted);
+}
+
+.mailhead__who {
+  display: block;
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.mailhead__line {
+  display: block;
+}
+
+.mailhead__more {
+  margin-top: var(--space-2);
+}
+
+.hc-read__first {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 6px solid var(--line-rule);
+  background: var(--mark-selected);
+  font: var(--text-label);
+}
+
+/* ---------------------------------------------------------------- Wnusio suggestions */
+
+.hc-suggest {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 2px solid var(--line-soft);
+}
+
+.hc-suggest__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-label);
+}
+
+.hc-suggest__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.hc-suggest__loading {
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.chat__about {
+  margin-top: var(--space-3);
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+/* ---------------------------------------------------------------- thread of own replies */
+
+.thread {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 2px solid var(--line-soft);
+}
+
+.thread__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-label);
+}
+
+.thread__item {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border-left: 6px solid var(--line-rule);
+  background: var(--bg-panel);
+}
+
+.thread__meta {
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.thread__body {
+  margin-top: var(--space-2);
+  font: var(--text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- composer */
+
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 760px;
+}
+
+.compose__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.compose__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.compose__label {
+  font: var(--text-label);
+}
+
+.compose__input,
+.compose__body {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  font: var(--text-body);
+  color: var(--ink-strong);
+}
+
+.compose__input {
+  min-height: var(--control-height);
+}
+
+.compose__input:focus,
+.compose__body:focus {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--mark-selected);
+}
+
+.compose__input[readonly] {
+  background: var(--bg-panel);
+}
+
+.compose__body {
+  min-height: 200px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.compose__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.compose__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.compose__warn {
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-card);
+  background: var(--mark-selected);
+}
+
+.compose__warn-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-label);
+}
+
+.compose__warn ul {
+  margin: var(--space-3) 0 var(--space-4);
+  padding-left: var(--space-5);
+  font: var(--text-body);
+}
+
+.compose__done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+/* ---------------------------------------------------------------- composer: original + Wnusio draft */
+
+.compose__wnusio {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-control);
+  background: var(--mark-selected);
+  font: var(--text-label);
+}
+
+.compose__original {
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-card);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.compose__original-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  font: var(--text-body);
+  text-align: left;
+}
+
+.compose__original-head svg {
+  transform: rotate(90deg);
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.compose__original-head[aria-expanded="false"] svg {
+  transform: none;
+}
+
+.compose__original-meta {
+  font: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.compose__original-body {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+  border-left: 6px solid var(--line-rule);
+  margin: 0 var(--space-4) var(--space-4);
+  font: var(--text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compose__original-subject {
+  font: var(--text-label);
+  margin-bottom: var(--space-2);
+}
+
+.compose__quote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--text-body);
+}
+
+.compose__quote input {
+  width: 28px;
+  height: 28px;
+  accent-color: var(--ink-strong);
+}

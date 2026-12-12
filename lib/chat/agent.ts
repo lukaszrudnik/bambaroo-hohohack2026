@@ -152,8 +152,8 @@ function gateMessage(result: ReturnType<ChatToolbox["createDraft"]>): string {
       draftId: result.draft.id,
       to: result.draft.to,
       note: result.convertedToDraft
-        ? "Nie wysłano. Przygotowano szkic: osoba musi sama kliknąć Wyślij."
-        : "Szkic gotowy. Osoba zobaczy podgląd i sama kliknie Wyślij.",
+        ? "Nie wysłano. Przygotowano szkic: otworzy się w głównym oknie, gdzie osoba może go poprawić i sama kliknie Wyślij."
+        : "Szkic gotowy. Otworzy się w głównym oknie, gdzie osoba może go poprawić i sama kliknie Wyślij. Nie przepisuj całej treści w odpowiedzi.",
     });
   }
   return JSON.stringify({ ok: true });

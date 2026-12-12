@@ -2,6 +2,7 @@
 // (self mode). Callers check can(session, mode, "review") first.
 
 import { execute, type GateResult } from "./gate";
+import { ownerAddress, senderInfo, type SenderInfo } from "./mail";
 import { computeSignals, signalHighlights, type Highlight } from "./signals";
 import { audit, findContact, findMessage, getState } from "./store";
 import type { Message, Role } from "./types";
@@ -20,7 +21,17 @@ export type InboxView = {
     /** For the "Rodzina" filter: family vs institution (both are trusted senders). */
     senderKind: "family" | "institution" | null;
     status: "delivered" | "released";
+    /** Sender details for the reader header (address, phone, relation, first contact). */
+    sender: SenderInfo;
+    /** The owner's own address in this channel ("Do:"). */
+    to?: string;
+    readAt?: string;
+    starred: boolean;
+    repliedAt?: string;
+    /** The owner's replies to this message, oldest first (a simple thread). */
+    replies: { id: string; to: string; channel: Message["channel"]; subject?: string; body: string; at: string; via?: "chat" | "manual" }[];
   }[];
+  unreadCount: number;
   /**
    * Self mode only: held messages without body, sender or subject. In supervised mode the
    * owner sees nothing at all about held messages (poprawka #1): empty list, count 0.
@@ -47,7 +58,16 @@ export function inboxView(): InboxView {
       senderTrusted: m.senderTrusted,
       senderKind: findContact(state, m.senderContactId)?.kind ?? null,
       status: m.status as "delivered" | "released",
+      sender: senderInfo(state, m),
+      to: ownerAddress(state, m.channel),
+      readAt: m.readAt,
+      starred: Boolean(m.starred),
+      repliedAt: m.repliedAt,
+      replies: state.outbox
+        .filter((o) => o.sentBy === "grandma" && o.replyToMessageId === m.id)
+        .map((o) => ({ id: o.id, to: o.to, channel: o.channel, subject: o.subject, body: o.body, at: o.at, via: o.via })),
     })),
+    unreadCount: visible.filter((m) => !m.readAt).length,
     // scam messages are never returned to the owner's inbox, not even as placeholders
     held: self
       ? state.messages.filter((m) => m.status === "held").map((m) => ({ id: m.id, receivedAt: m.receivedAt, channel: m.channel }))

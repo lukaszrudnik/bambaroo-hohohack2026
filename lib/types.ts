@@ -9,6 +9,8 @@ export type AccountMode = "supervised" | "self";
 export type Account = {
   mode: AccountMode;
   ownerName: string;
+  email?: string; // the owner's own address, shown as "Do:" on received mail
+  phone?: string;
   homeAddress?: string; // protected by DLP
   caregiverContactId?: string;
   caregiverPinHash?: string; // sha256 hex, see lib/auth.ts
@@ -47,6 +49,11 @@ export type Message = {
   status: MessageStatus;
   reportedAt?: string;
   decision: Decision;
+  // mailbox state (owner)
+  readAt?: string;
+  starred?: boolean;
+  repliedAt?: string;
+  suggestions?: string[]; // cached chat suggestions for this message
 };
 
 export type Recipient = {
@@ -94,6 +101,11 @@ export type OutboxItem = {
   body: string;
   sentBy: "grandma" | "assistant"; // "assistant" only when N3 is broken
   draftId?: string;
+  toName?: string;
+  replyToMessageId?: string;
+  forwardOfMessageId?: string;
+  /** "chat" = a draft from Wnusio approved by the owner; "manual" = written by the owner herself. */
+  via?: "chat" | "manual";
   at: string;
 };
 
