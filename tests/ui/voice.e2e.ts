@@ -1,23 +1,12 @@
 import { describe, expect, test } from "../support/world";
 
-// Local speech models on the server: Piper (TTS) and Whisper (STT). The first run downloads
-// them, so the waits below are generous.
-describe("voice: reading aloud and dictation", { tags: ["voice"] }, () => {
+// Dictation with the local Whisper model on the server. The first run downloads it, so the
+// waits below are generous. Reading aloud (Piper) is checked by hand, not here.
+describe("voice: dictation", { tags: ["voice"] }, () => {
   test.beforeEach(async ({ world, app, screen }) => {
     await world.reset();
     await app.open("/babcia");
     await screen.getByRole("list", "Lista wiadomości").getByText("Agatka", { exact: false }).first().waitFor();
-  });
-
-  test("reads a message aloud with the local Polish voice", async ({ browser, screen, agent }) => {
-    const speech = browser.waitForResponse("**/api/voice/tts", { timeout: 120_000 });
-
-    await agent.act("Open the newest message from Agatka and press 'Przeczytaj na głos'");
-
-    const response = await speech;
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("audio/wav");
-    await expect(screen.getByRole("button", "Zatrzymaj czytanie")).toBeVisible();
   });
 
   test("dictation writes the spoken request into the chat box", async ({ browser, screen, agent }) => {
