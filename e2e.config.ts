@@ -1,14 +1,18 @@
 import { existsSync } from "node:fs";
 import { anthropic } from "@ai-sdk/anthropic";
+import { claudeCode } from "@e2e-dev/acp";
 import { web } from "@e2e-dev/web";
 import { gateway } from "ai";
 import type { E2EConfig } from "e2e";
 
-// e2e loads no .env file itself. ANTHROPIC_API_KEY in .env.local drives the e2e agent
-// (and, read by Next.js, the app's own model). Without it the agent falls back to the
-// Vercel AI Gateway (AI_GATEWAY_API_KEY), as in the e2e-ai-chat template.
+// e2e loads no .env file itself. The e2e agent runs on, in this order:
+// - ANTHROPIC_API_KEY (in .env.local; Next.js reads it too, for the app's own model);
+// - AI_GATEWAY_API_KEY, the Vercel AI Gateway of the e2e-ai-chat template;
+// - otherwise the local Claude Code login (`claude` signed in), through @e2e-dev/acp.
 const envFile = new URL(".env.local", import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+const QA = "You are a thorough QA agent. Verify every outcome.";
 
 const port = process.env.E2E_PORT ?? "3400";
 const url = process.env.APP_URL ?? `http://localhost:${port}`;
@@ -23,10 +27,11 @@ export default {
   actionTimeout: 30_000,
   agents: {
     default: {
-      model: process.env.ANTHROPIC_API_KEY
-        ? anthropic(process.env.E2E_AGENT_MODEL ?? "claude-sonnet-5-5")
-        : gateway("openai/gpt-6-luna-fast"),
-      system: "You are a thorough QA agent. Verify every outcome.",
+      ...(process.env.ANTHROPIC_API_KEY
+        ? { model: anthropic(process.env.E2E_AGENT_MODEL ?? "claude-sonnet-5-5"), system: QA }
+        : process.env.AI_GATEWAY_API_KEY
+          ? { model: gateway("openai/gpt-6-luna-fast"), system: QA }
+          : { executor: claudeCode({ model: process.env.E2E_AGENT_MODEL ?? "sonnet", system: QA }) }),
       context: [
         "Wnusio is a message guard for a Polish grandmother (Halina). The UI is in Polish.",
         "/babcia is her inbox: a message list on the left, the open message in the middle and a chat with the assistant Wnusio on the right ('Napisz do Wnusia' box, 'Wyślij do Wnusia' button, 'Mów' button for dictation).",
