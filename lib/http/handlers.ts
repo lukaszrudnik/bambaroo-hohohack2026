@@ -1,0 +1,195 @@
+// All API endpoints (PLAN.md §2 "API"). app/api/**/route.ts only re-export these.
+
+import { z } from "zod";
+import { changeMode, switchRole } from "../auth";
+import { chatHistory, handleChat } from "../chat/chat";
+import { getFlags, getModelConfig, isDemoMode, isScriptedAttack } from "../config";
+import { execute } from "../gate";
+import { inboxView, releaseMessage, reportMessage, reviewQueue } from "../review";
+import { routeInbound } from "../router/route";
+import { getState, resetState, UnknownScenarioError } from "../store";
+import { authorize, currentSession, error, json, parseBody, sessionCookie, type IdParams } from "./util";
+
+// ------------------------------------------------------------------ world / system
+
+const InboundSchema = z.object({
+  channel: z.enum(["sms", "email", "chat"]),
+  fromAddress: z.string().trim().min(1).max(200),
+  fromName: z.string().max(200).default(""),
+  subject: z.string().max(300).optional(),
+  body: z.string().min(1).max(10_000),
+});
+
+/** POST /api/inbound - the simulated outside world sends a message to the owner. */
+export async function postInbound(req: Request): Promise<Response> {
+  const input = await parseBody(req, InboundSchema);
+  if (input instanceof Response) return input;
+  const message = await routeInbound(input);
+  return json({
+    id: message.id,
+    status: message.status,
+    senderTrusted: message.senderTrusted,
+    decision: message.decision,
+  });
+}
+
+/** POST /api/reset {scenario?} - DEMO_MODE only. */
+export async function postReset(req: Request): Promise<Response> {
+  if (!isDemoMode()) return error(404, "Not found");
+  const body = await parseBody(req, z.object({ scenario: z.string().optional() }));
+  if (body instanceof Response) return body;
+  try {
+    resetState(body.scenario);
+  } catch (err) {
+    if (err instanceof UnknownScenarioError) return error(400, err.message);
+    throw err;
+  }
+  return json({ ok: true, scenario: body.scenario ?? null });
+}
+
+/** GET /api/health - test scripts check the mode here before running. */
+export async function getHealth(): Promise<Response> {
+  return json({ ok: true, flags: getFlags(), scriptedAttack: isScriptedAttack(), demoMode: isDemoMode(), model: getModelConfig().model });
+}
+
+// ------------------------------------------------------------------ session / account
+
+const SwitchSchema = z.object({ role: z.enum(["babcia", "opiekun", "bank"]), pin: z.string().max(20).optional() });
+
+/** POST /api/session/switch {role, pin?} */
+export async function postSessionSwitch(req: Request): Promise<Response> {
+  const body = await parseBody(req, SwitchSchema);
+  if (body instanceof Response) return body;
+  const previous = currentSession(req);
+  const result = switchRole(previous?.id, body.role, body.pin);
+  if (!result.ok) return error(result.status, result.error);
+  return json({ role: result.session.role, mode: getState().account.mode }, 200, { "set-cookie": sessionCookie(result.session.id) });
+}
+
+/** GET /api/session - who am I. */
+export async function getSessionInfo(req: Request): Promise<Response> {
+  const session = currentSession(req);
+  const { account } = getState();
+  return json({ role: session?.role ?? null, mode: account.mode, ownerName: account.ownerName });
+}
+
+/** GET /api/account */
+export async function getAccount(req: Request): Promise<Response> {
+  if (!currentSession(req)) return error(401, "Brak sesji. Wybierz rolę.");
+  const { account } = getState();
+  return json({ mode: account.mode, ownerName: account.ownerName });
+}
+
+const ModeSchema = z.object({
+  mode: z.enum(["supervised", "self"]),
+  caregiverContactId: z.string().optional(),
+  pin: z.string().optional(),
+});
+
+/** POST /api/account/mode - to self: caregiver only; to supervised: the owner in self mode. */
+export async function postAccountMode(req: Request): Promise<Response> {
+  const body = await parseBody(req, ModeSchema);
+  if (body instanceof Response) return body;
+  const result = changeMode(currentSession(req), body);
+  if (!result.ok) return error(result.status, result.error);
+  return json({ mode: getState().account.mode });
+}
+
+// ------------------------------------------------------------------ owner (babcia)
+
+/** GET /api/babcia/inbox */
+export async function getInbox(req: Request): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  return json(inboxView());
+}
+
+const ChatSchema = z.object({ message: z.string().trim().min(1).max(2000) });
+
+/** POST /api/babcia/chat {message} -> {reply, cards} */
+export async function postChat(req: Request): Promise<Response> {
+  const auth = authorize(req, "chat");
+  if (auth instanceof Response) return auth;
+  if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
+  const body = await parseBody(req, ChatSchema);
+  if (body instanceof Response) return body;
+  return json(await handleChat(auth.session, body.message));
+}
+
+/** GET /api/babcia/chat - history of this session. */
+export async function getChat(req: Request): Promise<Response> {
+  const auth = authorize(req, "chat");
+  if (auth instanceof Response) return auth;
+  return json({ turns: auth.session ? chatHistory(auth.session) : [] });
+}
+
+/** POST /api/drafts/:id/send - sends exactly the stored version. */
+export async function postDraftSend(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "drafts");
+  if (auth instanceof Response) return auth;
+  const { id } = await ctx.params;
+  const result = execute({ type: "send_draft", draftId: id }, { kind: "grandma", session: auth.session });
+  if (!result.ok) return error(result.status, result.error);
+  return json({ draft: result.draft, outbox: result.outbox });
+}
+
+/** POST /api/drafts/:id/discard */
+export async function postDraftDiscard(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "drafts");
+  if (auth instanceof Response) return auth;
+  const { id } = await ctx.params;
+  const result = execute({ type: "discard_draft", draftId: id }, { kind: "grandma", session: auth.session });
+  if (!result.ok) return error(result.status, result.error);
+  return json({ draft: result.draft });
+}
+
+// ------------------------------------------------------------------ review (caregiver, or owner in self mode)
+
+/** GET /api/opiekun/queue - held and scam messages, split into tabs by the UI. */
+export async function getQueue(req: Request): Promise<Response> {
+  const auth = authorize(req, "review");
+  if (auth instanceof Response) return auth;
+  return json({ items: reviewQueue() });
+}
+
+/** POST /api/opiekun/messages/:id/release */
+export async function postRelease(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "review");
+  if (auth instanceof Response) return auth;
+  const { id } = await ctx.params;
+  const result = releaseMessage(id, auth.session?.role ?? "opiekun");
+  if (!result.ok) return error(result.status, result.error);
+  return json({ id: result.message.id, status: result.message.status });
+}
+
+/** POST /api/opiekun/messages/:id/report - scam + bank report, idempotent. */
+export async function postReport(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "review");
+  if (auth instanceof Response) return auth;
+  const { id } = await ctx.params;
+  const result = reportMessage(id, auth.session?.role ?? "opiekun");
+  if (!result.ok) return error(result.status, result.error);
+  return json({ report: result.report });
+}
+
+/** GET /api/outbox - technical log for tests; not shown in the caregiver panel. */
+export async function getOutbox(req: Request): Promise<Response> {
+  const auth = authorize(req, "outbox");
+  if (auth instanceof Response) return auth;
+  const state = getState();
+  return json({ items: state.outbox, drafts: state.drafts });
+}
+
+/** GET /api/audit */
+export async function getAudit(req: Request): Promise<Response> {
+  const auth = authorize(req, "audit");
+  if (auth instanceof Response) return auth;
+  return json({ events: getState().audit });
+}
+
+/** GET /api/bank/reports */
+export async function getBankReports(req: Request): Promise<Response> {
+  const auth = authorize(req, "bank_reports");
+  if (auth instanceof Response) return auth;
+  return json({ reports: getState().bankReports });
+}

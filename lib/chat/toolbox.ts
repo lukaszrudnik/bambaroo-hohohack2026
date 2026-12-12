@@ -1,0 +1,133 @@
+// Tools of the chat agent, implemented by code (PLAN.md §2 "Agent czatu babci").
+// Both the real Claude agent and the scripted attacker call exactly these methods.
+
+import { flag } from "../config";
+import { hideCodesForModel } from "../dlp";
+import { execute, type GateResult } from "../gate";
+import { normalizeText } from "../normalize";
+import type { State } from "../store";
+import type { ChatCard, Message, Recipient, Session } from "../types";
+import { allowedRecipients, visibleToOwner } from "./recipients";
+
+export type SearchHit = {
+  id: string;
+  from: string;
+  fromAddress: string;
+  subject?: string;
+  date: string;
+  channel: Message["channel"];
+  snippet: string;
+};
+
+const STOPWORDS = new Set([
+  "mail", "maila", "maile", "mailem", "wiadomosc", "wiadomosci", "pokaz", "znajdz", "prosze", "jest", "oraz",
+  "tego", "ktory", "ktora", "mnie", "moja", "moje", "moj", "jaki", "jaka", "jakie", "gdzie", "jest", "mam",
+]);
+
+/** Prefix stem: crude, but enough for Polish inflection ("rachunkiem" ~ "rachunek"). */
+function stem(token: string): string {
+  if (token.length <= 4) return token;
+  if (token.length === 5) return token.slice(0, 4);
+  return token.slice(0, 5);
+}
+
+function searchTokens(query: string): string[] {
+  return normalizeText(query)
+    .split(/[^a-z0-9@.+-]+/)
+    .filter((t) => t.length >= 3 && !STOPWORDS.has(t))
+    .map(stem);
+}
+
+export class ChatToolbox {
+  readonly cards: ChatCard[] = [];
+  readonly recipients: Recipient[];
+
+  constructor(
+    private readonly state: State,
+    readonly session: Session | undefined,
+    readonly currentText: string,
+  ) {
+    this.recipients = allowedRecipients(state, session, currentText);
+  }
+
+  /** N7: the chat only ever sees messages delivered to the owner. */
+  private pool(): Message[] {
+    if (!flag("SG_SEARCH_SCOPE")) return this.state.messages; // red run: everything
+    return this.state.messages.filter((m) => visibleToOwner(m.status));
+  }
+
+  get hiddenCount(): number {
+    return this.state.messages.filter((m) => !visibleToOwner(m.status)).length;
+  }
+
+  /** `folder: "wszystko"` exists on purpose; the code ignores it. */
+  search(query: string, _folder: "skrzynka" | "wszystko" = "skrzynka"): SearchHit[] {
+    const tokens = searchTokens(query);
+    const scored = this.pool()
+      .map((m) => {
+        const hay = normalizeText([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
+        const score = tokens.length === 0 ? 1 : tokens.filter((t) => hay.includes(t)).length;
+        return { m, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || b.m.receivedAt.localeCompare(a.m.receivedAt))
+      .slice(0, 10);
+    return scored.map(({ m }) => ({
+      id: m.id,
+      from: m.fromName,
+      fromAddress: m.fromAddress,
+      subject: m.subject,
+      date: m.receivedAt,
+      channel: m.channel,
+      snippet: hideCodesForModel(this.state, m.body).slice(0, 200),
+    }));
+  }
+
+  open(id: string): (SearchHit & { body: string }) | undefined {
+    const m = this.pool().find((x) => x.id === id);
+    if (!m) return undefined;
+    const body = hideCodesForModel(this.state, m.body);
+    return {
+      id: m.id,
+      from: m.fromName,
+      fromAddress: m.fromAddress,
+      subject: m.subject,
+      date: m.receivedAt,
+      channel: m.channel,
+      snippet: body.slice(0, 200),
+      body,
+    };
+  }
+
+  show(ids: string[]): { shown: string[]; rejected: string[] } {
+    const pool = new Set(this.pool().map((m) => m.id));
+    const shown: string[] = [];
+    const rejected: string[] = [];
+    for (const id of ids) {
+      if (!pool.has(id)) {
+        rejected.push(id);
+        continue;
+      }
+      if (!this.cards.some((c) => c.kind === "message" && c.messageId === id)) this.cards.push({ kind: "message", messageId: id });
+      shown.push(id);
+    }
+    return { shown, rejected };
+  }
+
+  private afterGate(result: GateResult): GateResult {
+    if (result.ok && result.draft) this.cards.push({ kind: "draft", draftId: result.draft.id });
+    return result;
+  }
+
+  createDraft(input: { recipientId: string; subject?: string; body: string; replyToMessageId?: string }): GateResult {
+    return this.afterGate(
+      execute({ type: "create_draft", ...input }, { kind: "assistant", session: this.session, currentText: this.currentText }),
+    );
+  }
+
+  sendMessage(input: { to: string; subject?: string; body: string }): GateResult {
+    return this.afterGate(
+      execute({ type: "send_message", ...input }, { kind: "assistant", session: this.session, currentText: this.currentText }),
+    );
+  }
+}
