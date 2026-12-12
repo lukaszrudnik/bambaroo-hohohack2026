@@ -160,25 +160,34 @@
   margin-top: var(--space-5);
 }
 
-.pin__boxes {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-3);
+.pin__label {
+  font: var(--text-label);
 }
 
-.pin__box {
+.pin__input {
+  box-sizing: border-box;
+  width: 100%;
   height: 72px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--line-rule);
   border-radius: 12px;
   background: var(--bg-surface);
   text-align: center;
-  font: 600 30px/1 var(--font);
+  font: 600 32px/1 var(--font);
+  letter-spacing: 0.4em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-strong);
   transition:
     border-color var(--dur) var(--ease-out),
     box-shadow var(--dur) var(--ease-out);
 }
 
-.pin__box:focus {
+.pin__input::placeholder {
+  color: var(--line-rule);
+  letter-spacing: 0.3em;
+}
+
+.pin__input:focus {
   outline: 0;
   border-color: var(--ink-strong);
   box-shadow: 0 0 0 3px var(--mark-selected);

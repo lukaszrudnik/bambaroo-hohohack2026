@@ -14,6 +14,8 @@ export type Account = {
   homeAddress?: string; // protected by DLP
   caregiverContactId?: string;
   caregiverPinHash?: string; // sha256 hex, see lib/auth.ts
+  /** Token in the caregiver's invitation link (/opiekun?zaproszenie=...). */
+  caregiverInviteToken?: string;
 };
 
 export type Contact = {
@@ -105,7 +107,7 @@ export type OutboxItem = {
   replyToMessageId?: string;
   forwardOfMessageId?: string;
   /** "chat" = a draft from Wnusio approved by the owner; "manual" = written by the owner herself. */
-  via?: "chat" | "manual";
+  via?: "chat" | "manual" | "chat-confirmed"; // chat-confirmed: Wnusio sent it after a clear "tak, wyślij"
   at: string;
 };
 
@@ -151,4 +153,5 @@ export type SeedData = {
   messages: Message[];
   drafts?: Draft[];
   bankReports?: BankReport[]; // e.g. an earlier report, so check_reported has something to find
+  senderMemory?: Record<string, import("./memory").SenderMemory>;
 };

@@ -285,3 +285,13 @@
     padding: var(--space-4);
   }
 }
+
+/* Earlier human decisions about this sender (lib/memory.ts) */
+.rv-card__memory {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--state-ok-ink);
+  background: var(--state-ok-bg);
+  color: var(--state-ok-ink);
+  font: var(--text-meta);
+}

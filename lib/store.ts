@@ -25,6 +25,8 @@ export type State = {
   bankReports: BankReport[];
   audit: AuditEvent[];
   sessions: Map<string, Session>;
+  /** Human decisions per sender (normalized address), see lib/memory.ts. */
+  senderMemory: Record<string, import("./memory").SenderMemory>;
   pin: { failures: number; lockedUntil?: number };
   seq: number;
 };
@@ -43,6 +45,7 @@ export function stateFromSeed(seed: SeedData): State {
     bankReports: copy.bankReports ?? [],
     audit: [],
     sessions: new Map(),
+    senderMemory: copy.senderMemory ?? {},
     pin: { failures: 0 },
     seq: 0,
   };

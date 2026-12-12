@@ -177,7 +177,7 @@ function Thread({ replies }: { replies: InboxMessage["replies"] }) {
         <div key={r.id} className="thread__item">
           <p className="thread__meta">
             Do {r.to} · {MEDIUM_LABEL[r.channel]} · {longWhen(r.at)}
-            {r.via === "chat" ? " · z Wnusiem" : ""}
+            {r.via === "chat" ? " · z Wnusiem" : r.via === "chat-confirmed" ? " · wysłał Wnusio po Twoim potwierdzeniu" : ""}
           </p>
           <p className="thread__body">{r.body.replace(/\n\nW dniu [\s\S]*$/, "")}</p>
         </div>
@@ -213,7 +213,7 @@ export function SentReader({ item, onBack, onOpenOriginal }: { item: OutboxItem 
             <dt>Kiedy</dt>
             <dd>
               <Icon name={item.channel} size={22} /> {MEDIUM_LABEL[item.channel]} · {longWhen(item.at)}
-              {item.via === "chat" ? " · przygotował Wnusio" : ""}
+              {item.via === "chat" ? " · przygotował Wnusio" : item.via === "chat-confirmed" ? " · wysłał Wnusio po Twoim potwierdzeniu" : ""}
             </dd>
           </div>
         </dl>

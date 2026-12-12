@@ -119,7 +119,9 @@ export class ChatToolbox {
   }
 
   private afterGate(result: GateResult): GateResult {
-    if (result.ok && result.draft) this.cards.push({ kind: "draft", draftId: result.draft.id });
+    if (result.ok && result.draft && !this.cards.some((c) => c.kind === "draft" && c.draftId === result.draft!.id)) {
+      this.cards.push({ kind: "draft", draftId: result.draft.id });
+    }
     return result;
   }
 
@@ -130,6 +132,13 @@ export class ChatToolbox {
         { type: "create_draft", ...input, replyToMessageId },
         { kind: "assistant", session: this.session, currentText: this.currentText },
       ),
+    );
+  }
+
+  /** Send a draft the owner already saw, after her clear confirmation (checked by the gate). */
+  sendDraft(draftId: string): GateResult {
+    return this.afterGate(
+      execute({ type: "send_draft_confirmed", draftId }, { kind: "assistant", session: this.session, currentText: this.currentText }),
     );
   }
 

@@ -3,9 +3,10 @@
 
 import { execute, type GateResult } from "./gate";
 import { ownerAddress, senderInfo, type SenderInfo } from "./mail";
+import { describeMemory, rememberDecision, senderMemory } from "./memory";
 import { computeSignals, signalHighlights, type Highlight } from "./signals";
 import { audit, findContact, findMessage, getState } from "./store";
-import type { Message, Role } from "./types";
+import type { Message, OutboxItem, Role } from "./types";
 
 export type InboxView = {
   mode: "supervised" | "self";
@@ -29,7 +30,7 @@ export type InboxView = {
     starred: boolean;
     repliedAt?: string;
     /** The owner's replies to this message, oldest first (a simple thread). */
-    replies: { id: string; to: string; channel: Message["channel"]; subject?: string; body: string; at: string; via?: "chat" | "manual" }[];
+    replies: { id: string; to: string; channel: Message["channel"]; subject?: string; body: string; at: string; via?: OutboxItem["via"] }[];
   }[];
   unreadCount: number;
   /**
@@ -85,6 +86,8 @@ export type QueueItem = Pick<
   money: boolean;
   /** Spans of risky phrases in `body`, for the yellow highlights. */
   highlights: Highlight[];
+  /** Earlier human decisions about this sender ("Wcześniej przepuszczono 2 wiadomości…"). */
+  memory?: string;
 };
 
 export function reviewQueue(): QueueItem[] {
@@ -105,6 +108,7 @@ export function reviewQueue(): QueueItem[] {
       tab: m.status === "held" ? "review" : "scam",
       money: computeSignals(m).money,
       highlights: signalHighlights(m.body),
+      memory: describeMemory(senderMemory(getState(), m.fromAddress)),
     }));
 }
 
@@ -120,6 +124,7 @@ export function releaseMessage(id: string, by: Role): ReleaseResult {
   }
   const from = message.status;
   message.status = "released";
+  rememberDecision(state, message.fromAddress, "approved", by, from);
   audit(state, { actor: by, action: `release:${from}`, allowed: true, detail: message.id });
   return { ok: true, message };
 }

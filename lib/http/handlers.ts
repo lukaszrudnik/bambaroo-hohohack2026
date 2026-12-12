@@ -55,14 +55,19 @@ export async function getHealth(): Promise<Response> {
 
 // ------------------------------------------------------------------ session / account
 
-const SwitchSchema = z.object({ role: z.enum(["babcia", "opiekun", "bank"]), pin: z.string().max(20).optional() });
+const SwitchSchema = z.object({
+  role: z.enum(["babcia", "opiekun", "bank"]),
+  pin: z.string().max(20).optional(),
+  /** Token from the caregiver's invitation link. */
+  invite: z.string().max(100).optional(),
+});
 
 /** POST /api/session/switch {role, pin?} */
 export async function postSessionSwitch(req: Request): Promise<Response> {
   const body = await parseBody(req, SwitchSchema);
   if (body instanceof Response) return body;
   const previous = currentSession(req);
-  const result = switchRole(previous?.id, body.role, body.pin);
+  const result = switchRole(previous?.id, body.role, body.pin, body.invite);
   if (!result.ok) return error(result.status, result.error);
   return json({ role: result.session.role, mode: getState().account.mode }, 200, { "set-cookie": sessionCookie(result.session.id) });
 }
@@ -74,17 +79,28 @@ export async function getSessionInfo(req: Request): Promise<Response> {
   return json({ role: session?.role ?? null, mode: account.mode, ownerName: account.ownerName });
 }
 
-/** GET /api/account */
+/** GET /api/account - mode and caregiver, for the settings. */
 export async function getAccount(req: Request): Promise<Response> {
   if (!currentSession(req)) return error(401, "Brak sesji. Wybierz rolę.");
-  const { account } = getState();
-  return json({ mode: account.mode, ownerName: account.ownerName });
+  const state = getState();
+  const { account } = state;
+  const caregiver = account.caregiverContactId ? state.contacts.find((c) => c.id === account.caregiverContactId) : undefined;
+  return json({
+    mode: account.mode,
+    ownerName: account.ownerName,
+    caregiver: caregiver ? { id: caregiver.id, name: caregiver.name, relation: caregiver.relation } : null,
+    hasCaregiverCode: Boolean(account.caregiverPinHash),
+    family: state.contacts.filter((c) => c.kind === "family").map((c) => ({ id: c.id, name: c.name, relation: c.relation })),
+  });
 }
 
 const ModeSchema = z.object({
   mode: z.enum(["supervised", "self"]),
   caregiverContactId: z.string().optional(),
+  /** Optional own code when enabling supervision (otherwise a 6-digit code is generated). */
   pin: z.string().optional(),
+  /** The caregiver's code, when the owner switches supervision off herself. */
+  code: z.string().max(20).optional(),
 });
 
 /** POST /api/account/mode - to self: caregiver only; to supervised: the owner in self mode. */
@@ -93,7 +109,8 @@ export async function postAccountMode(req: Request): Promise<Response> {
   if (body instanceof Response) return body;
   const result = changeMode(currentSession(req), body);
   if (!result.ok) return error(result.status, result.error);
-  return json({ mode: getState().account.mode });
+  // The code is shown once, here; only its hash is stored.
+  return json({ mode: getState().account.mode, invite: result.invite ?? null });
 }
 
 // ------------------------------------------------------------------ owner (babcia)
