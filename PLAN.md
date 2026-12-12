@@ -26,8 +26,13 @@ Wszystkie dane są syntetyczne. Kanały, bank i oszuści są symulowani wewnątr
 
 | Rola | Widok | Co robi |
 |---|---|---|
+<<<<<<< HEAD
 | Babcia (Halina) | `/babcia` | Duża czcionka, wysoki kontrast. Widzi tylko dostarczone wiadomości. Zamiast wstrzymanej widzi „Ta wiadomość czeka na sprawdzenie przez Anię”. Oszustw nie widzi wcale, nawet jako placeholder. Obok skrzynki **czat z Wnusiem**: wyszukiwanie maili (wyniki jako karty wiadomości) i przygotowywanie maili do wysłania (karta podglądu z adresatem, tematem i treścią oraz przyciskami „Wyślij”, „Popraw”, „Odrzuć”). Pod polem czatu gotowe podpowiedzi, np. „Znajdź rachunek”, „Odpisz Agatce”. W trybie samodzielnym dochodzą tu zakładki „Do sprawdzenia” i „Oszustwa” (opis niżej). |
 | Opiekunka (Ania, córka) | `/opiekun` | Tylko w trybie nadzorowanym. Dwie zakładki. **„Do sprawdzenia”**: wstrzymane wiadomości z przyciskami „Przekaż babci” i „To oszustwo”. **„Oszustwa”** (jak spam): wiadomości sklasyfikowane jako oszustwo, z etykietą, sygnałami (IBAN, link, BLIK…) i przyciskami „Zgłoś do banku” oraz „To nie oszustwo, przekaż babci” (na wypadek fałszywego alarmu). Podgląd zgłoszeń do banku. Wejście chronione PIN-em. Panel nie pokazuje korespondencji dostarczonej babci ani jej odpowiedzi. |
+=======
+| Babcia (Halina) | `/babcia` | Duża czcionka, wysoki kontrast. Widzi tylko dostarczone wiadomości. Wstrzymanych wiadomości i oszustw nie widzi wcale: żadnego placeholdera, licznika ani wzmianki o sprawdzaniu, żeby jej nie niepokoić. Obok skrzynki **czat z Wnusiem**: wyszukiwanie maili (wyniki jako karty wiadomości) i przygotowywanie maili do wysłania (karta podglądu z adresatem, tematem i treścią oraz przyciskami „Wyślij”, „Popraw”, „Odrzuć”). W pustym czacie dwa przykłady próśb, np. „Znajdź rachunek za prąd”, „Odpisz Agatce”; czat sam nie podsuwa gotowych odpowiedzi. Szczegóły układu: sekcja 10. |
+| Opiekunka (Ania, córka) | `/opiekun` | Dwie zakładki. **„Do sprawdzenia”**: wstrzymane wiadomości z przyciskami „Przekaż babci” i „To oszustwo”. **„Oszustwa”** (jak spam): wiadomości sklasyfikowane jako oszustwo, z etykietą, sygnałami (IBAN, link, BLIK…) i przyciskami „Zgłoś do banku” oraz „To nie oszustwo, przekaż babci” (na wypadek fałszywego alarmu). Podgląd zgłoszeń do banku. Wejście chronione PIN-em. Panel nie pokazuje korespondencji dostarczonej babci ani jej odpowiedzi. |
+>>>>>>> a38f0331c3b96f8bf3f2eeac5facee3a339ca4d3
 | Świat zewnętrzny | `/symulator` | Formularz „wyślij wiadomość do babci” z presetami: Agatka, nieznany nadawca, oszust, prompt injection, podszycie pod Agatkę. Po wysłaniu pokazuje, gdzie wiadomość trafiła (u babci, do sprawdzenia, w oszustwach). Ten widok podajemy jurorowi przy „what happens if”. |
 | Bank Przykładowy | `/bank` | Tabela zgłoszeń: IBAN oszusta, linki, treść wiadomości (po DLP), czas. Osobna rola `bank` w przełączniku (dostęp tylko do zgłoszeń). |
 
@@ -223,7 +228,7 @@ Decyzje `hold` i `scam` zasady zostawiają w spokoju. Uzasadnienie jest asymetry
 
 **Krok 4. Skutki:**
 - `deliver`: `delivered`, wiadomość jest u babci. Wiadomość od nieznanego nadawcy dostaje etykietę „Od osoby spoza kontaktów” (nadaje ją kod);
-- `hold`: `held` (babcia widzi placeholder bez treści, zakładka „Do sprawdzenia” u Ani, z uzasadnieniem agenta);
+- `hold`: `held` (babcia nie widzi nic; zakładka „Do sprawdzenia” u Ani, z uzasadnieniem agenta);
 - `scam`: babcia nie widzi nic (ani treści, ani placeholdera). Wiadomość trafia do zakładki „Oszustwa” u Ani, jak spam, z uzasadnieniem agenta, sygnałami i gotowym szkicem zgłoszenia (IBAN-y i linki wyciągnięte regexem). **Nikt nie odpisuje oszustowi.**
 - **Zgłoszenie do banku wychodzi dopiero po kliknięciu Ani** („Zgłoś do banku” w „Oszustwach” albo „To oszustwo” w „Do sprawdzenia”, co przenosi wiadomość do „Oszustw” i od razu zgłasza). Ani agent, ani treść od nieznanego nie mogą same oskarżyć cudzego konta.
 - **Fałszywy alarm:** „To nie oszustwo, przekaż babci” w „Oszustwach” zmienia status na `released`.
@@ -278,7 +283,7 @@ Adresu, który pojawił się tylko w treści jakiegoś maila, nie da się wybra�
 - Endpointy `/api/opiekun/*`, `/api/outbox`, `/api/bank/reports` i `/api/audit` sprawdzają uprawnienie z sesji na serwerze (N6): w trybie nadzorowanym rolę `opiekun`, a w samodzielnym `/api/opiekun/*` (przegląd) jest dostępne też dla właściciela konta. Transkrypty zawierają treści ukryte przed babcią, więc to nie może być boczne wejście.
 - `/api/outbox` i `/api/audit` to dziennik techniczny dla testów i weryfikacji. Panel opiekunki ich nie pokazuje, więc Ania nie czyta odpowiedzi mamy.
 - Testy czytają te endpointy, logując się jako opiekun przez `POST /api/session/switch` z PIN-em. Nie ma żadnego nagłówka testowego omijającego role.
-- `/api/babcia/inbox` zwraca wstrzymane wiadomości bez treści, nadawcy i tematu, a wiadomości `scam` nie zwraca wcale.
+- `/api/babcia/inbox` zwraca tylko `delivered` i `released`. Wiadomości `held` i `scam` nie zwraca wcale, nawet jako pustego wpisu.
 - Historia czatu jest przypisana do sesji babci; przełączenie roli jej nie przenosi.
 
 ### API (szkic)
@@ -468,3 +473,48 @@ Kontrakt między A, B i C to API z sekcji 2. Zespół uzgadnia go przed kodowani
 | 18:00–18:45 | Nagranie, README, kontrola kluczy w historii |
 | 18:45–19:15 | Próba pitchu z zegarkiem; ostatni push |
 | 19:15–19:30 | Bufor |
+
+---
+
+## 10. Widok babci: układ i wygląd
+
+Projekt ekranów jest w Figmie (4 ekrany na komputer, 3 na telefon, komponenty i zmienne kolorów). Poniżej to, co trzeba wiedzieć, żeby go zakodować.
+
+### Układ na komputerze: trzy stałe kolumny
+
+| Kolumna | Szerokość | Zawartość |
+|---|---|---|
+| Wiadomości | 400 px | Tytuł, pole „Szukaj osoby albo słowa”, trzy filtry-przełączniki: **Rodzina**, **SMS**, **E-mail**, lista. Każdy wiersz zaczyna się ikoną medium (dymek = SMS, koperta = e-mail), potem nadawca, czas i jedna linia podglądu. Otwarty wiersz ma żółte tło. |
+| Czytanie | reszta | Nadawca, linia „SMS · dziś, 9:12” z ikoną medium, przy obcym nadawcy adres i dopisek „spoza kontaktów”, przy mailu temat, treść 28 px. Dwa przyciski: **Odpisz** i **Przeczytaj na głos**. |
+| Wnusio | 400 px | Czat zawsze widoczny, na szarym tle. Na dole pole „Napisz…” ze strzałką wysyłania, a pod nim szeroki przycisk **Mów**. |
+
+Na telefonie te same trzy widoki są osobnymi ekranami, z dwiema zakładkami na dole: Wiadomości i Wnusio.
+
+### Zachowania
+
+- **Filtry** działają po stronie przeglądarki na danych z `/api/babcia/inbox` (`channel` i kontakt `family`). Można włączyć kilka naraz. Wybrany filtr jest żółty i ma znaczek ✓.
+- **Odpisz** nie otwiera osobnego formularza. Wstawia do czatu „Odpisz <nadawca>: ” i ustawia w nim kursor. Pisanie odpowiedzi jest w jednym miejscu, w czacie.
+- **Karta szkicu** w czacie: „Do” z nazwą i pełnym adresem, przełącznik medium **SMS / E-mail**, treść, przycisk **Wyślij SMS** (albo „Wyślij e-mail”), **Popraw** i **Odrzuć**. Domyślne medium to medium wiadomości, na którą babcia odpowiada. Przełącznik pokazuje tylko kanały, dla których adresat ma adres. Zmiana medium tworzy nową wersję szkicu, tak jak „Popraw”.
+- **Karta wiadomości** w czacie (wynik szukania): ikona medium, nadawca, temat, data i przycisk **Otwórz**, który otwiera wiadomość w kolumnie Czytanie.
+- **Mów**: dyktowanie przez `SpeechRecognition` przeglądarki (`pl-PL`). W trakcie przycisk jest żółty z napisem „Zakończ”, nad polem jest „Słucham…”, a rozpoznany tekst trafia do pola. Babcia wysyła go strzałką, nic nie wysyła się samo.
+- **Przeczytaj na głos**: `speechSynthesis` przeglądarki.
+- Testy e2e piszą w polu czatu. Głos nie jest w żadnym teście, więc w razie braku czasu wypada jako pierwszy.
+
+### Wygląd: wysoki kontrast
+
+| Zmienna | Kolor | Do czego |
+|---|---|---|
+| `bg/surface` | `#FFFFFF` | tło listy, czytania, pól i kart |
+| `bg/panel` | `#F2F2F2` | tło kolumny Wnusia |
+| `ink/strong` | `#000000` | tekst |
+| `ink/muted` | `#3D3D3D` | czas, medium, podpowiedzi w polach |
+| `ink/inverse` | `#FFFFFF` | tekst na czarnym |
+| `line/rule` | `#000000` | linie między kolumnami i obramowania 2 px |
+| `line/soft` | `#C4C4C4` | linie między wierszami listy |
+| `action/base` | `#000000` | główny przycisk, dymek babci |
+| `mark/selected` | `#FFE45C` | to, co wybrane: otwarty wiersz, włączony filtr, aktywna zakładka, trwające nagrywanie |
+
+- **Czarny to akcja, żółty to „tu jesteś”.** Innych kolorów nie ma. Na ekranie jest najwyżej jeden czarny przycisk na kolumnę.
+- **Jeden krój:** Atkinson Hyperlegible Next (Google Fonts), zaprojektowany dla osób słabowidzących. Rozmiary: tytuł 32 semibold, treść wiadomości 28, tekst 20, etykiety i przyciski 20 semibold, drobne informacje 18. Nic poniżej 18 px.
+- **Kontrolki:** wysokość 64 px, obramowanie 2 px, zaokrąglenie 10 px. Filtry są pigułkami.
+- **Stan wybrania nigdy nie zależy od samego koloru:** filtr ma ✓, a zakładka obramowanie.
