@@ -403,7 +403,7 @@ export function BabciaApp() {
               <li key={m.id} className="hc-rowwrap">
                 <button
                   className={`hc-row hc-row--starrable${m.starred ? " hc-row--starred" : ""}${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
-                  aria-current={!compose && selected?.id === m.id ? "true" : undefined}
+                  aria-current={!compose && !settings && selected?.id === m.id ? "true" : undefined}
                   onClick={() => open(m.id)}
                 >
                   <Icon name={m.channel} size={26} label={m.channel === "sms" ? "SMS" : m.channel === "email" ? "E-mail" : "Komunikator"} />
@@ -443,9 +443,10 @@ export function BabciaApp() {
               <li key={o.id}>
                 <button
                   className="hc-row"
-                  aria-current={!compose && selectedSent?.id === o.id ? "true" : undefined}
+                  aria-current={!compose && !settings && selectedSent?.id === o.id ? "true" : undefined}
                   onClick={() => {
                     setCompose(null);
+                    setSettings(false);
                     setSelectedSentId(o.id);
                     setPane("read");
                   }}
