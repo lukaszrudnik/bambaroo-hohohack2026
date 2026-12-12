@@ -1,39 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { longWhen } from "../../ui/format";
 import { Icon, MEDIUM_LABEL } from "../../ui/icons";
+import { useSpeaker } from "../../ui/voice";
 import type { InboxMessage } from "./BabciaApp";
-
-function useSpeech() {
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [supported, setSupported] = useState(false);
-  useEffect(() => {
-    const ok = "speechSynthesis" in window;
-    setSupported(ok);
-    return () => {
-      if (ok) window.speechSynthesis.cancel();
-    };
-  }, []);
-  function speak(id: string, text: string) {
-    if (!supported) return;
-    window.speechSynthesis.cancel();
-    if (speakingId === id) {
-      setSpeakingId(null);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "pl-PL";
-    u.rate = 0.92;
-    const voice = window.speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith("pl"));
-    if (voice) u.voice = voice;
-    u.onend = () => setSpeakingId(null);
-    u.onerror = () => setSpeakingId(null);
-    setSpeakingId(id);
-    window.speechSynthesis.speak(u);
-  }
-  return { supported, speakingId, speak };
-}
 
 export function Reader({
   message,
@@ -44,7 +15,10 @@ export function Reader({
   onReply: (m: InboxMessage) => void;
   onBack: () => void;
 }) {
-  const speech = useSpeech();
+  const speech = useSpeaker();
+  const id = message?.id;
+  const { stop } = speech;
+  useEffect(() => stop, [id, stop]);
 
   if (!message) {
     return (
@@ -56,6 +30,7 @@ export function Reader({
 
   const name = message.fromName || message.fromAddress;
   const speaking = speech.speakingId === message.id;
+  const loading = speech.loadingId === message.id;
   const spoken = `${name} pisze. ${message.subject ? message.subject + ". " : ""}${message.body}`;
 
   return (
@@ -80,12 +55,10 @@ export function Reader({
           <button className="btn btn--primary" onClick={() => onReply(message)}>
             Odpisz
           </button>
-          {speech.supported && (
-            <button className="btn btn--second" onClick={() => speech.speak(message.id, spoken)} aria-pressed={speaking}>
-              <Icon name={speaking ? "stop" : "speaker"} />
-              {speaking ? "Zatrzymaj czytanie" : "Przeczytaj na głos"}
-            </button>
-          )}
+          <button className="btn btn--second" onClick={() => void speech.speak(message.id, spoken)} aria-pressed={speaking || loading}>
+            <Icon name={speaking || loading ? "stop" : "speaker"} />
+            {loading ? "Przygotowuję głos…" : speaking ? "Zatrzymaj czytanie" : "Przeczytaj na głos"}
+          </button>
         </div>
       </article>
     </section>

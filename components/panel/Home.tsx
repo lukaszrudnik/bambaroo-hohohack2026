@@ -51,7 +51,10 @@ export function Home() {
     <div data-theme="lekki" className="home">
       <main className="home__main">
         <header className="home__hero">
-          <h1 className="home__title rise">Wnusio</h1>
+          <div className="home__brand">
+            <img className="home__mascot rise" src="/wnusio.png" alt="" width={168} height={168} decoding="async" />
+            <h1 className="home__title rise">Wnusio</h1>
+          </div>
           <p className="home__lead rise" style={{ animationDelay: "60ms" }}>
             Każda wiadomość do babci najpierw trafia do Wnusia. Zwykłe przechodzą od razu. Podejrzane czekają na kogoś z rodziny. Oszustw babcia w
             ogóle nie widzi.

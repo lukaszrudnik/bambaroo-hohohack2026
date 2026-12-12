@@ -18,6 +18,9 @@
 }
 
 .topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font: var(--text-heading);
   color: var(--ink-strong);
   text-decoration: none;
@@ -144,6 +147,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.pin__mascot {
+  margin-bottom: var(--space-3);
 }
 
 .pin__form {
@@ -386,6 +393,33 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-7);
+}
+
+.home__brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+}
+
+.home__mascot {
+  width: clamp(96px, 14vw, 168px);
+  height: auto;
+  animation-name: rise, bob;
+  animation-duration: 320ms, 5s;
+  animation-timing-function: var(--ease-out), ease-in-out;
+  animation-iteration-count: 1, infinite;
+  animation-delay: 0ms, 600ms;
+  transform-origin: 50% 90%;
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-3deg) translateY(-4px);
+  }
 }
 
 .home__title {

@@ -102,6 +102,7 @@ function Pin({ mode, onIn }: { mode: "supervised" | "self"; onIn: (s: SessionInf
   return (
     <PanelPage>
       <div className="pin rise">
+        <img className="pin__mascot" src="/wnusio.png" alt="" width={88} height={88} decoding="async" />
         <h1 className="page-title">Panel opiekunki</h1>
         {mode === "self" ? (
           <p className="page-sub">To konto jest w trybie samodzielnym, więc nie ma opiekunki. Wstrzymane wiadomości ogląda sam właściciel w swojej skrzynce.</p>
