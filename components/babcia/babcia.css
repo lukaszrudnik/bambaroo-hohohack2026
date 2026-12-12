@@ -1426,27 +1426,41 @@
   gap: var(--space-2);
 }
 
-/* Settings: a cog with its name, top right of the list, where people look for it. */
+/* Settings: a light cog with its name, top right of the list, where people look for it. */
 .hc-gear {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 14px 0 12px;
-  border: 2px solid var(--line-rule);
-  border-radius: 999px;
-  background: var(--bg-surface);
-  font: var(--text-label);
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  font: var(--text-meta);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .hc-gear:hover {
   background: var(--bg-panel);
+  color: var(--ink-strong);
+}
+
+.hc-gear:focus-visible {
+  outline: 3px solid var(--ink-strong);
+  outline-offset: 2px;
 }
 
 .hc-gear[aria-pressed="true"] {
   background: var(--mark-selected);
+  color: var(--ink-strong);
+}
+
+.hc-row__by {
+  font: var(--text-meta);
+  font-size: 16px;
+  color: var(--ink-muted);
 }
 
 .settings {

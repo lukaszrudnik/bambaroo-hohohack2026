@@ -456,6 +456,7 @@ export function BabciaApp() {
                       <span className="hc-row__name">Do: {o.toName ?? o.to}</span>
                       <span className="hc-row__time">{shortWhen(o.at)}</span>
                     </span>
+                    {(o.sentBy === "assistant" || o.via === "chat-confirmed") && <span className="hc-row__by">wysłał Wnusio</span>}
                     {o.subject && <span className="hc-row__subject">{o.subject}</span>}
                     <span className="hc-row__preview">{o.body}</span>
                   </span>

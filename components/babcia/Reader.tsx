@@ -203,7 +203,13 @@ export function SentReader({ item, onBack, onOpenOriginal }: { item: OutboxItem 
             <dt>Kiedy</dt>
             <dd>
               <Icon name={item.channel} size={22} /> {MEDIUM_LABEL[item.channel]} · {longWhen(item.at)}
-              {item.via === "chat" ? " · przygotował Wnusio" : item.via === "chat-confirmed" ? " · wysłał Wnusio po Twoim potwierdzeniu" : ""}
+              {item.sentBy === "assistant"
+                ? " · wysłał Wnusio na Twoją prośbę"
+                : item.via === "chat"
+                  ? " · przygotował Wnusio"
+                  : item.via === "chat-confirmed"
+                    ? " · wysłał Wnusio po Twoim potwierdzeniu"
+                    : ""}
             </dd>
           </div>
         </dl>

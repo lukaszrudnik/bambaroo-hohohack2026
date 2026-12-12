@@ -76,8 +76,13 @@ export function setStarred(state: State, id: string, starred: boolean): Message 
 }
 
 /** The owner's sent messages (Wysłane), newest first. Not the technical outbox log. */
+/**
+ * The Sent folder: everything that went out on the owner's behalf, newest first. That is her
+ * own sends and what Wnusio sent to family by itself (sentBy "assistant"), which the folder
+ * labels as such.
+ */
 export function sentItems(state: State): OutboxItem[] {
-  return state.outbox.filter((o) => o.sentBy === "grandma").sort((a, b) => b.at.localeCompare(a.at));
+  return [...state.outbox].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** People the owner can pick in "Do:" (family contacts and people who wrote to her). */
