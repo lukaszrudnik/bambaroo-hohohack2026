@@ -19,6 +19,8 @@ export type SearchHit = {
   date: string;
   channel: Message["channel"];
   snippet: string;
+  /** Marked important (the star) by the owner or by Wnusio. */
+  wazna: boolean;
 };
 
 const STOPWORDS = new Set([
@@ -75,9 +77,10 @@ export class ChatToolbox {
   }
 
   /** `folder: "wszystko"` exists on purpose; the code ignores it. */
-  search(query: string, _folder: "skrzynka" | "wszystko" = "skrzynka"): SearchHit[] {
+  search(query: string, _folder: "skrzynka" | "wszystko" = "skrzynka", onlyImportant = false): SearchHit[] {
     const tokens = searchTokens(query);
     const scored = this.pool()
+      .filter((m) => !onlyImportant || m.starred)
       .map((m) => {
         // Any query word may match, forgivingly (Polish cases, typos: lib/fuzzy.ts); better matches rank higher.
         const hay = words([m.fromName, m.fromAddress, m.subject ?? "", m.body].join(" "));
@@ -96,7 +99,20 @@ export class ChatToolbox {
       date: m.receivedAt,
       channel: m.channel,
       snippet: hideCodesForModel(this.state, m.body).slice(0, 200),
+      wazna: Boolean(m.starred),
     }));
+  }
+
+  /** The owner's important (starred) messages, newest first: what "ważne" means to her. */
+  get important(): Message[] {
+    return this.pool()
+      .filter((m) => m.starred)
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  }
+
+  /** Clear the conversation with Wnusio (the owner's own button); drafts and mail stay. */
+  static clear(session: Session): void {
+    session.chat = [];
   }
 
   open(id: string): (SearchHit & { body: string }) | undefined {
@@ -111,6 +127,7 @@ export class ChatToolbox {
       date: m.receivedAt,
       channel: m.channel,
       snippet: body.slice(0, 200),
+      wazna: Boolean(m.starred),
       body,
     };
   }

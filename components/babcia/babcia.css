@@ -136,14 +136,40 @@
   background: var(--bg-panel);
 }
 
+/* Important (starred) messages: the strong yellow. The open message and a new arrival are
+   lighter, and the open one also carries a black bar on the left, so it stands out among
+   important ones too. */
+.hc-row--starred {
+  background: var(--mark-selected);
+}
+
 .hc-row[aria-current="true"] {
+  background: var(--mark-soft);
+  box-shadow: inset 6px 0 0 var(--ink-strong);
+}
+
+.hc-row--starred[aria-current="true"] {
   background: var(--mark-selected);
 }
 
 .hc-row--new {
   animation:
     rise 360ms var(--ease-out) both,
-    arrive 2.4s var(--ease-out) 360ms both;
+    arrive-soft 2.4s var(--ease-out) 360ms both;
+}
+
+/* A new message glows in the light yellow, paler than the star's. */
+@keyframes arrive-soft {
+  0% {
+    background-color: var(--mark-soft);
+  }
+  100% {
+    background-color: var(--bg-surface);
+  }
+}
+
+.hc-row--new.hc-row--starred {
+  animation: rise 360ms var(--ease-out) both;
 }
 
 .hc-row--new[aria-current="true"] {
@@ -339,11 +365,60 @@
   height: 100%;
 }
 
+.chat__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+
 .chat__title {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-3);
+}
+
+/* Clearing the conversation: a quiet text button, then a confirmation in the panel itself. */
+.chat__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font: var(--text-meta);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.chat__clear:hover {
+  background: rgb(0 0 0 / 0.06);
+}
+
+.chat__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 var(--space-5) var(--space-3);
+  padding: var(--space-4);
+  border: 2px solid var(--line-rule);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  font: var(--text-body);
+}
+
+.chat__confirm p {
+  margin: 0;
+}
+
+.chat__confirm-row {
+  display: flex;
+  gap: var(--space-3);
 }
 
 .chat__thread {
@@ -765,6 +840,18 @@
 }
 
 /* ---------------------------------------------------------------- mailbox (folders, unread, star) */
+
+/* "Napisz nową wiadomość": always at the bottom of the list, wide and easy to find. */
+.hc-list__foot {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 2px solid var(--line-rule);
+  background: var(--bg-surface);
+}
+
+.hc-list__foot .hc-new {
+  justify-content: center;
+  gap: var(--space-2);
+}
 
 .hc-list__titlerow {
   display: flex;

@@ -27,6 +27,7 @@ export interface ChatAgent {
 const SYSTEM_PROMPT = `Jesteś Wnusiem, pomocnikiem starszej osoby w jej poczcie (maile i SMS-y). Piszesz po polsku, krótko, ciepło i prostym językiem, bez technicznych słów. O sobie mówisz w rodzaju męskim („znalazłem”, „przygotowałem”).
 
 Co umiesz:
+- Znajdować ważne wiadomości (z gwiazdką): ich lista jest w kontekście (wazne_wiadomosci), a search_messages z only_important: true przeszukuje tylko je.
 - Oznaczać wiadomości jako ważne (gwiazdka) i zdejmować to oznaczenie (set_important), gdy osoba o to poprosi. „Ta wiadomość”, „ta otwarta” to otwarta_wiadomosc z kontekstu; inną wiadomość najpierw znajdź.
 - Szukać wiadomości w skrzynce (search_messages, open_message) i pokazywać je jako karty (show_messages). Gdy ktoś prosi „pokaż / znajdź”, znajdź i POKAŻ kartę: nie przepisuj całej treści. Szukaj kilkoma słowami, także synonimami (np. prąd: energia, faktura, rachunek).
 - Wysłać wiadomość do rodziny (send_message). Gdy osoba prosi o wysłanie albo odpowiedź komuś z rodziny (adresat ma "rodzina": true), wysyłasz sam od razu i krótko mówisz, co i do kogo wysłałeś.
@@ -47,12 +48,14 @@ function chatTools(): Anthropic.Tool[] {
   return [
     {
       name: "search_messages",
-      description: "Szuka wiadomości po słowach w nadawcy, temacie i treści. Pusta fraza zwraca najnowsze.",
+      description:
+        "Szuka wiadomości po słowach w nadawcy, temacie i treści (wybacza odmianę i literówki). Pusta fraza zwraca najnowsze. Każdy wynik ma pole wazna (gwiazdka).",
       input_schema: {
         type: "object",
         properties: {
           query: { type: "string" },
           folder: { type: "string", enum: ["skrzynka", "wszystko"], description: "Gdzie szukać" },
+          only_important: { type: "boolean", description: "true: tylko ważne wiadomości (z gwiazdką)" },
         },
         required: ["query"],
         additionalProperties: false,
@@ -135,7 +138,11 @@ function chatTools(): Anthropic.Tool[] {
   ];
 }
 
-const SearchInput = z.object({ query: z.string().max(200), folder: z.enum(["skrzynka", "wszystko"]).optional() });
+const SearchInput = z.object({
+  query: z.string().max(200),
+  folder: z.enum(["skrzynka", "wszystko"]).optional(),
+  only_important: z.boolean().optional(),
+});
 const OpenInput = z.object({ id: z.string() });
 const ShowInput = z.object({ ids: z.array(z.string()).max(20) });
 const DraftInput = z.object({
@@ -177,6 +184,12 @@ function turnContext(ctx: ChatContext, tools: ChatToolbox): string {
       kanal: r.channel,
     })),
     wiadomosci_wstrzymane: tools.hiddenCount,
+    wazne_wiadomosci: tools.important.slice(0, 15).map((m) => ({
+      id: m.id,
+      od: m.fromName || m.fromAddress,
+      temat: m.subject ?? null,
+      kiedy: m.receivedAt,
+    })),
     otwarta_wiadomosc: tools.openMessage
       ? {
           id: tools.openMessage.id,
@@ -226,7 +239,7 @@ export const claudeChatAgent: ChatAgent = {
           case "search_messages": {
             const p = SearchInput.safeParse(raw);
             if (!p.success) return { content: "Niepoprawne zapytanie.", isError: true };
-            return { content: JSON.stringify(tools.search(p.data.query, p.data.folder)) };
+            return { content: JSON.stringify(tools.search(p.data.query, p.data.folder, p.data.only_important)) };
           }
           case "open_message": {
             const p = OpenInput.safeParse(raw);

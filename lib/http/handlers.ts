@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { changeMode, switchRole } from "../auth";
+import { ChatToolbox } from "../chat/toolbox";
 import { chatHistory, handleChat } from "../chat/chat";
 import { getFlags, getModelConfig, isDemoMode, isScriptedAttack } from "../config";
 import { draftChannels, execute } from "../gate";
@@ -138,6 +139,15 @@ export async function postChat(req: Request): Promise<Response> {
   const body = await parseBody(req, ChatSchema);
   if (body instanceof Response) return body;
   return json(await handleChat(auth.session, body.message, undefined, body.replyToMessageId, body.openMessageId));
+}
+
+/** POST /api/babcia/chat/clear - the owner clears her conversation with Wnusio. */
+export async function postChatClear(req: Request): Promise<Response> {
+  const auth = authorize(req, "chat");
+  if (auth instanceof Response) return auth;
+  if (!auth.session) return error(401, "Brak sesji. Wybierz rolę.");
+  ChatToolbox.clear(auth.session);
+  return json({ turns: [] });
 }
 
 /** GET /api/babcia/chat - history of this session. */

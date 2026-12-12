@@ -337,11 +337,6 @@ export function BabciaApp() {
           <div className="hc-list__titlerow">
             <h1 className="hc-title">Wiadomości</h1>
             <span className="hc-list__tools">
-              {tab === "inbox" && (
-                <button className="btn btn--primary btn--small hc-new" onClick={() => startCompose({ mode: "new" })}>
-                  <Icon name="pencil" size={22} /> Nowa
-                </button>
-              )}
               <button
                 className="hc-gear"
                 aria-label="Ustawienia"
@@ -407,7 +402,7 @@ export function BabciaApp() {
             {visible.map((m) => (
               <li key={m.id} className="hc-rowwrap">
                 <button
-                  className={`hc-row hc-row--starrable${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
+                  className={`hc-row hc-row--starrable${m.starred ? " hc-row--starred" : ""}${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
                   aria-current={!compose && selected?.id === m.id ? "true" : undefined}
                   onClick={() => open(m.id)}
                 >
@@ -468,6 +463,13 @@ export function BabciaApp() {
               </li>
             ))}
           </ul>
+        )}
+        {tab === "inbox" && (
+          <footer className="hc-list__foot">
+            <button className="btn btn--primary btn--wide hc-new" onClick={() => startCompose({ mode: "new" })}>
+              <Icon name="pencil" size={24} /> Napisz nową wiadomość
+            </button>
+          </footer>
         )}
       </section>
 
