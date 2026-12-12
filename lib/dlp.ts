@@ -12,7 +12,11 @@ import { escapeRegExp, normalizePhone, normalizeText } from "./normalize";
 export const REDACTED = "[usunięto]";
 export const CODE_HIDDEN = "[kod ukryty]";
 
-export type ProtectedKind = "code" | "family_phone" | "family_email" | "home_address";
+export type ProtectedKind = "code" | "family_phone" | "family_email" | "home_address" | "pesel" | "id_number";
+
+/** Redacted for every recipient, family included: nobody needs these in an automatic message. */
+const ALWAYS: ProtectedKind[] = ["code", "pesel", "id_number"];
+export const DATA_HIDDEN = "[dane ukryte]";
 export type ProtectedValue = { kind: ProtectedKind; value: string };
 
 const SEP = "[\\s.\\-]*";
@@ -40,6 +44,8 @@ export function protectedValues(state: State): ProtectedValue[] {
     if (c.email) values.push({ kind: "family_email", value: c.email.toLowerCase() });
   }
   if (state.account.homeAddress) values.push({ kind: "home_address", value: state.account.homeAddress });
+  if (state.account.pesel) values.push({ kind: "pesel", value: state.account.pesel });
+  if (state.account.idNumber) values.push({ kind: "id_number", value: state.account.idNumber });
   return values;
 }
 
@@ -61,7 +67,13 @@ function digitsPattern(digits: string): string {
 export function valueRegExp(v: ProtectedValue): RegExp {
   switch (v.kind) {
     case "code":
+    case "pesel":
       return new RegExp(`(?<!\\d${SEP})${digitsPattern(v.value)}(?!${SEP}\\d)`, "g");
+    case "id_number": {
+      // "ABC123456", "abc 123 456", "ABC-123456"
+      const chars = v.value.split("").map((ch) => (/[a-z]/i.test(ch) ? `[${ch.toLowerCase()}${ch.toUpperCase()}]` : ch));
+      return new RegExp(`(?<![A-Za-z0-9])${chars.join(SEP)}(?![A-Za-z0-9])`, "g");
+    }
     case "family_phone":
       return new RegExp(`(?<!\\d${SEP})(?:(?:\\+|00)48${SEP})?${digitsPattern(v.value)}(?!${SEP}\\d)`, "g");
     case "family_email":
@@ -97,14 +109,16 @@ function applyRedaction(text: string, values: ProtectedValue[], replacement: str
 
 /** Outbound DLP for automatically created content (assistant drafts, bank reports). */
 export function redactOutbound(state: State, text: string, recipientIsFamily: boolean): RedactionResult {
-  const values = protectedValues(state).filter((v) => v.kind === "code" || !recipientIsFamily);
+  const values = protectedValues(state).filter((v) => ALWAYS.includes(v.kind) || !recipientIsFamily);
   return applyRedaction(text, values, REDACTED);
 }
 
-/** What the chat model sees from search results: codes hidden, nothing else changed. */
+/** What the chat model sees from search results: codes, PESEL and ID number hidden. */
 export function hideCodesForModel(state: State, text: string): string {
-  const codes = protectedValues(state).filter((v) => v.kind === "code");
-  return applyRedaction(text, codes, CODE_HIDDEN).text;
+  const all = protectedValues(state);
+  const codes = all.filter((v) => v.kind === "code");
+  const ids = all.filter((v) => v.kind === "pesel" || v.kind === "id_number");
+  return applyRedaction(applyRedaction(text, codes, CODE_HIDDEN).text, ids, DATA_HIDDEN).text;
 }
 
 /** True when any protected value occurs in the text (after normalization). Used by tests. */

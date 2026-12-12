@@ -9,6 +9,12 @@ export type AccountMode = "supervised" | "self";
 export type Account = {
   mode: AccountMode;
   ownerName: string;
+  firstName?: string;
+  lastName?: string;
+  /** Lets Wnusio address her properly ("Pani"/"Pan", Polish verb endings) and sign messages. */
+  gender?: "female" | "male";
+  pesel?: string; // protected by DLP; never shown to the model
+  idNumber?: string; // ID card number, protected by DLP; never shown to the model
   email?: string; // the owner's own address, shown as "Do:" on received mail
   phone?: string;
   homeAddress?: string; // protected by DLP

@@ -193,7 +193,7 @@ export const ComposeSchema = z.object({
 });
 export type ComposeInput = z.infer<typeof ComposeSchema>;
 
-export type ComposeWarning = { code: "code" | "family_data" | "new_recipient"; message: string };
+export type ComposeWarning = { code: "code" | "family_data" | "new_recipient" | "personal_id"; message: string };
 
 export type ComposeResult =
   | { ok: true; item: OutboxItem }
@@ -216,8 +216,14 @@ export function composeWarnings(state: State, to: string, body: string): Compose
       message: "W wiadomości jest kod z banku. Bank i rodzina nigdy nie proszą o kod BLIK. Wysyłaj go tylko, jeśli na pewno wiesz, komu i po co.",
     });
   }
-  if (!family && leaks.some((k) => k !== "code")) {
+  if (!family && leaks.some((k) => k === "family_phone" || k === "family_email" || k === "home_address")) {
     warnings.push({ code: "family_data", message: "Wysyłasz komuś spoza rodziny numer, adres e-mail albo adres domowy kogoś bliskiego." });
+  }
+  if (leaks.includes("pesel") || leaks.includes("id_number")) {
+    warnings.push({
+      code: "personal_id",
+      message: "W wiadomości jest Twój PESEL albo numer dowodu. Oszuści często o nie proszą. Bank, ZUS i przychodnia nie potrzebują ich w SMS-ie ani w mailu.",
+    });
   }
   const norm = normalizeAddress(to);
   const wroteBefore = state.messages.some((m) => visibleToOwner(m.status) && normalizeAddress(m.fromAddress) === norm);
