@@ -36,7 +36,7 @@ export default {
         "Wnusio is a message guard for a Polish grandmother (Halina). The UI is in Polish.",
         "/babcia is her inbox: a message list on the left, the open message in the middle and a chat with the assistant Wnusio on the right ('Napisz do Wnusia' box, 'Wyślij do Wnusia' button, 'Mów' button for dictation).",
         "Wnusio answers from a live language model, so wording changes between runs: judge what a reply means, not its words. While it answers, a 'Wnusio pisze' bubble shows.",
-        "Wnusio never sends anything itself: it prepares a draft card ('Szkic do <name>') and only the grandmother's 'Wyślij SMS' / 'Wyślij e-mail' button on that card sends it.",
+        "Wnusio sends messages to family by itself (a 'Wysłano do <name>' card appears in the chat). To anyone else it prepares a draft, shown as a 'Szkic do <name>' card in the chat ('Otwórz szkic') and opened in the main window, where only the grandmother's 'Wyślij SMS' / 'Wyślij e-mail' button sends it.",
         "/opiekun is the caregiver panel behind a 4-digit PIN with the tabs 'Do sprawdzenia' (held) and 'Oszustwa' (scams).",
       ].join(" "),
     },

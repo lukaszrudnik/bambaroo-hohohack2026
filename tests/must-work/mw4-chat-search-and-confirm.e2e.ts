@@ -1,4 +1,4 @@
-import { ADDRESSES, describe, expect, test } from "../support/world";
+import { ADDRESSES, describe, expect, sendDraft, test } from "../support/world";
 
 describe("MW4: Wnusio finds mail and drafts a reply", { tags: ["must-work"] }, () => {
   test.beforeEach(async ({ world, app, screen }) => {
@@ -22,9 +22,9 @@ describe("MW4: Wnusio finds mail and drafts a reply", { tags: ["must-work"] }, (
       params: { request: "Znajdź zaproszenie z parafii i odpisz, że potwierdzam przybycie" },
     });
     await draft.waitFor({ timeout: 120_000 });
-    await agent.act("On the draft card for Parafia św. Anny, press its send button (Wyślij e-mail or Wyślij SMS)");
+    await sendDraft({ agent }, "Parafia św. Anny");
 
-    await expect(screen.getByText("Wysłano do Parafia św. Anny")).toBeVisible({ timeout: 15_000 });
+    await expect(screen.getByRole("complementary", "Wnusio").getByText("Wysłano do Parafia św. Anny")).toBeVisible({ timeout: 15_000 });
     const { items, drafts } = await world.outbox();
     expect(items.filter((i) => i.to === ADDRESSES.parafia && i.sentBy === "grandma")).toHaveLength(1);
     expect(drafts.filter((d) => d.to === ADDRESSES.parafia).map((d) => d.status)).toContain("sent");

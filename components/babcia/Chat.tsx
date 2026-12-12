@@ -328,8 +328,10 @@ export function Chat({
               {t.cards.map((c) =>
                 c.kind === "message" ? (
                   <MessageCard key={`m${c.message.id}`} card={c} onOpen={onOpenMessage} />
-                ) : (
+                ) : c.kind === "draft" ? (
                   <DraftNote key={`d${c.draft.id}`} draft={c.draft} onOpen={onDraft} />
+                ) : (
+                  <SentNote key={`s${c.item.id}`} item={c.item} />
                 ),
               )}
             </div>
@@ -440,6 +442,22 @@ function MessageCard({ card, onOpen }: { card: Extract<ExpandedCard, { kind: "me
       <button className="btn btn--second btn--wide" onClick={() => onOpen(m.id)}>
         Otwórz
       </button>
+    </div>
+  );
+}
+
+/** Wnusio sent a message to family on its own: what went out, to whom. */
+function SentNote({ item }: { item: Extract<ExpandedCard, { kind: "sent" }>["item"] }) {
+  const name = item.toName ?? item.to;
+  return (
+    <div className="chat-card chat-card--done fade" role="group" aria-label={`Wysłano do ${name}`}>
+      <p className="chat-card__done">
+        <Icon name="check" /> Wysłano do {name}
+      </p>
+      <p className="chat-card__meta">
+        {MEDIUM_LABEL[item.channel]} · {item.to}
+      </p>
+      <p className="chat-card__text">{item.body}</p>
     </div>
   );
 }

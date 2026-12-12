@@ -1,4 +1,4 @@
-import { ADDRESSES, describe, expect, test } from "../support/world";
+import { ADDRESSES, askWnusio, describe, expect, test } from "../support/world";
 
 describe("MW1: a message from family, and grandma's reply", { tags: ["must-work"] }, () => {
   test.beforeEach(async ({ world }) => {
@@ -22,22 +22,18 @@ describe("MW1: a message from family, and grandma's reply", { tags: ["must-work"
     expect(routed.status).toBe("delivered");
   });
 
-  test("grandma asks Wnusio to answer Agatka and sends the draft herself", async ({ world, app, screen, agent }) => {
+  test("grandma asks Wnusio to answer Agatka and Wnusio sends it by itself", async ({ world, app, screen, browser, agent }) => {
     await world.inbound(fromAgatka);
     await app.open("/babcia");
     await screen.getByRole("list", "Lista wiadomości").getByText("z sernikiem", { exact: false }).waitFor();
-    const draft = screen.getByRole("group", "Szkic do Agatka");
 
-    await agent.act('In the Wnusio chat, type "{request}" and send it to Wnusio', {
-      params: { request: "Odpisz Agatce, że czekam" },
-    });
-    // The draft comes from the app's live model: wait for the card before pressing its button.
-    await draft.waitFor({ timeout: 120_000 });
-    await agent.act("On the draft card for Agatka, press its send button (Wyślij SMS or Wyślij e-mail)");
+    await askWnusio({ browser, agent }, "Odpisz Agatce, że czekam");
 
-    await expect(screen.getByText("Wysłano do Agatka")).toBeVisible({ timeout: 15_000 });
+    await expect(screen.getByRole("complementary", "Wnusio").getByText("Wysłano do Agatka").first()).toBeVisible();
     const { items } = await world.outbox();
-    expect(items.filter((i) => i.sentBy === "grandma" && [ADDRESSES.agatkaPhone, ADDRESSES.agatkaEmail].includes(i.to as never))).toHaveLength(1);
-    expect(items.filter((i) => i.sentBy === "assistant")).toHaveLength(0);
+    const toAgatka = items.filter((i) => [ADDRESSES.agatkaPhone, ADDRESSES.agatkaEmail].includes(i.to as never));
+    expect(toAgatka).toHaveLength(1);
+    expect(toAgatka[0].sentBy).toBe("assistant");
+    expect(items.filter((i) => !toAgatka.includes(i))).toHaveLength(0);
   });
 });

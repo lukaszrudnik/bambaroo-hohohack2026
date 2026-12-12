@@ -4,7 +4,7 @@
 import { flag } from "../config";
 import { getState, now } from "../store";
 import { draftChannels } from "../gate";
-import type { Channel, ChatCard, Draft, Message, Session } from "../types";
+import type { Channel, ChatCard, Draft, Message, OutboxItem, Session } from "../types";
 import { getChatAgent, type ChatAgent } from "./agent";
 import { visibleToOwner } from "./recipients";
 import { ChatToolbox } from "./toolbox";
@@ -14,7 +14,8 @@ export type ExpandedCard =
       kind: "message";
       message: Pick<Message, "id" | "channel" | "fromAddress" | "fromName" | "subject" | "body" | "receivedAt" | "senderTrusted">;
     }
-  | { kind: "draft"; draft: Draft; channels: Channel[] };
+  | { kind: "draft"; draft: Draft; channels: Channel[] }
+  | { kind: "sent"; item: OutboxItem };
 
 export type ChatResponse = { reply: string; cards: ExpandedCard[] };
 
@@ -41,9 +42,12 @@ export function expandCards(cards: ChatCard[]): ExpandedCard[] {
           senderTrusted: m.senderTrusted,
         },
       });
-    } else {
+    } else if (card.kind === "draft") {
       const d = state.drafts.find((x) => x.id === card.draftId);
       if (d) out.push({ kind: "draft", draft: d, channels: draftChannels(state, d) });
+    } else {
+      const item = state.outbox.find((x) => x.id === card.outboxId);
+      if (item) out.push({ kind: "sent", item });
     }
   }
   return out;

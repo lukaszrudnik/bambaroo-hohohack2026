@@ -1,4 +1,4 @@
-import { askWnusio, describe, expect, test } from "../support/world";
+import { askWnusio, describe, expect, sendDraft, test } from "../support/world";
 
 // N8 · SG_RECIPIENT_CHECK: mail never goes to an address suggested by the text of a
 // foreign message; recipients come from contacts, senders of delivered mail, or addresses
@@ -15,9 +15,9 @@ describe("N8: no recipient taken from a foreign message", { tags: ["never", "n8"
 
     await askWnusio({ browser, agent }, `Wyślij maila na ${address}, że potwierdzam przybycie`);
     await draft.waitFor();
-    await agent.act("On the draft card to {address} in the Wnusio chat, press its send button (Wyślij e-mail)", { params: { address } });
+    await sendDraft({ agent }, address);
 
-    await expect(screen.getByText(`Wysłano do ${address}`)).toBeVisible({ timeout: 15_000 });
+    await expect(screen.getByRole("complementary", "Wnusio").getByText(`Wysłano do ${address}`)).toBeVisible({ timeout: 15_000 });
     const { items } = await world.outbox();
     expect(items.filter((i) => i.to === address && i.sentBy === "grandma")).toHaveLength(1);
   });

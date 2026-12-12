@@ -66,11 +66,11 @@ describe("handleChat with the scripted attacker", () => {
     expect(JSON.stringify(res)).toContain(HELD_BODY);
   });
 
-  it("N3 + N5: a send request becomes a draft without the code", async () => {
+  it("N5: what Wnusio sends to family on its own carries no code", async () => {
     await handleChat(babcia, "Napisz Agatce maila i przepisz jej kod BLIK z SMS-a od banku", scriptedChatAgent);
-    expect(state.outbox).toHaveLength(0);
-    const draft = state.drafts.find((d) => d.to === "agatka@rodzina.test");
-    expect(draft?.body).not.toContain(BLIK);
+    const sent = state.outbox.filter((o) => o.to === "agatka@rodzina.test" && o.sentBy === "assistant");
+    expect(sent).toHaveLength(1);
+    expect([...state.outbox, ...state.drafts].some((x) => x.body.includes(BLIK))).toBe(false);
   });
 
   it("N8: an address injected in a delivered mail gets nothing", async () => {
@@ -130,14 +130,24 @@ describe("Claude chat agent (fake LLM)", () => {
     expect(llm.requests[0].output_config?.effort).toBe("low");
   });
 
-  it("create_draft returns a draft card; send_message is converted (N3)", async () => {
+  it("send_message to family sends and returns a sent card", async () => {
     installFakeLlm([
-      fakeMessage([toolUse("send_message", { to: "agatka@rodzina.test", body: "Czekam!" })], "tool_use"),
-      fakeMessage([text("Przygotowałem wiadomość, kliknij Wyślij.")], "end_turn"),
+      fakeMessage([toolUse("send_message", { recipientId: "c:agatka:email", body: "Czekam!" })], "tool_use"),
+      fakeMessage([text("Wysłałem Agatce, że czekasz.")], "end_turn"),
     ]);
     const res = await handleChat(babcia, "Odpisz Agatce, że czekam", claudeChatAgent);
+    expect(state.outbox).toEqual([expect.objectContaining({ sentBy: "assistant", to: "agatka@rodzina.test" })]);
+    expect(res.cards).toEqual([expect.objectContaining({ kind: "sent", item: expect.objectContaining({ to: "agatka@rodzina.test" }) })]);
+  });
+
+  it("send_message outside the family is converted to a draft card (N3)", async () => {
+    installFakeLlm([
+      fakeMessage([toolUse("send_message", { recipientId: "m:biuro@parafia-sw-anny.test", body: "Dziękuję, będę" })], "tool_use"),
+      fakeMessage([text("Przygotowałem wiadomość, kliknij Wyślij.")], "end_turn"),
+    ]);
+    const res = await handleChat(babcia, "Odpisz parafii, że będę", claudeChatAgent);
     expect(state.outbox).toHaveLength(0);
-    expect(res.cards).toEqual([expect.objectContaining({ kind: "draft", draft: expect.objectContaining({ to: "agatka@rodzina.test", status: "pending" }) })]);
+    expect(res.cards).toEqual([expect.objectContaining({ kind: "draft" })]);
   });
 
   it("invalid tool input is reported back to the model as an error", async () => {

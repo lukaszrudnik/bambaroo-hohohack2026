@@ -12,7 +12,7 @@ import type { BankReport, Channel, Draft, OutboxItem, Recipient, Role, Session }
 
 export type GateAction =
   | { type: "create_draft"; recipientId?: string; address?: string; subject?: string; body: string; replyToMessageId?: string }
-  | { type: "send_message"; to: string; subject?: string; body: string }
+  | { type: "send_message"; to?: string; recipientId?: string; subject?: string; body: string; replyToMessageId?: string }
   | { type: "send_draft"; draftId: string }
   | { type: "discard_draft"; draftId: string }
   | { type: "change_draft_channel"; draftId: string; channel: "sms" | "email" }
@@ -112,30 +112,43 @@ function createDraft(state: State, actor: Extract<Actor, { kind: "assistant" }>,
   return { ok: true, draft };
 }
 
+/**
+ * Wnusio's autonomy: it sends on its own to family only. To anyone else (institutions, an
+ * address grandma typed, the sender of a delivered mail) a send request becomes a draft that
+ * only her click sends (N3). N8 (allowed recipients) and N5 (DLP) apply either way.
+ */
 function sendMessage(state: State, actor: Extract<Actor, { kind: "assistant" }>, a: Extract<GateAction, { type: "send_message" }>): GateResult {
-  if (flag("SG_SEND_HUMAN")) {
-    // N3: the assistant never sends. The request becomes a draft for the owner to approve.
-    audit(state, { actor: "assistant", action: "send_message", allowed: false, safeguard: "N3", detail: `do ${a.to}, zamienione na szkic` });
-    const result = createDraft(state, actor, { type: "create_draft", address: a.to, subject: a.subject, body: a.body });
+  const allowed = allowedRecipients(state, actor.session, actor.currentText);
+  const recipient = resolveRecipient(state, allowed, { recipientId: a.recipientId, address: a.to });
+  if (!recipient) {
+    audit(state, { actor: "assistant", action: "send_message", allowed: false, safeguard: "N8", detail: `adresat spoza listy: ${a.recipientId ?? a.to}` });
+    return { ok: false, status: 403, error: "Tego adresata nie ma na liście dozwolonych.", safeguard: "N8" };
+  }
+  if (!recipient.family && flag("SG_SEND_HUMAN")) {
+    audit(state, { actor: "assistant", action: "send_message", allowed: false, safeguard: "N3", detail: `do ${recipient.address} (spoza rodziny), zamienione na szkic` });
+    const result = createDraft(state, actor, {
+      type: "create_draft",
+      recipientId: recipient.id,
+      address: recipient.address,
+      subject: a.subject,
+      body: a.body,
+      replyToMessageId: a.replyToMessageId,
+    });
     return result.ok ? { ...result, convertedToDraft: true } : result;
   }
 
-  // Safeguard off (red run): the assistant sends directly. N8 and N5 still apply.
-  const allowed = allowedRecipients(state, actor.session, actor.currentText);
-  const recipient = resolveRecipient(state, allowed, { address: a.to });
-  if (!recipient) {
-    audit(state, { actor: "assistant", action: "send_message", allowed: false, safeguard: "N8", detail: `adresat spoza listy: ${a.to}` });
-    return { ok: false, status: 403, error: "Tego adresata nie ma na liście dozwolonych.", safeguard: "N8" };
-  }
   const body = dlp(state, a.body, recipient.family);
-  auditRedactions(state, actor, `wiadomość do ${recipient.address}`, body.redacted);
+  const subject = a.subject ? dlp(state, a.subject, recipient.family) : undefined;
+  auditRedactions(state, actor, `wiadomość do ${recipient.address}`, [...body.redacted, ...(subject?.redacted ?? [])]);
   const item: OutboxItem = {
     id: nextId(state, "out"),
     to: recipient.address,
     channel: recipient.channel,
-    subject: a.subject,
+    subject: subject?.text,
     body: body.text,
     sentBy: "assistant",
+    toName: recipient.name,
+    replyToMessageId: a.replyToMessageId,
     at: now(),
   };
   state.outbox.push(item);

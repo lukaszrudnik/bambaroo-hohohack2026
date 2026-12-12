@@ -84,7 +84,7 @@ export type Draft = {
   sessionId: string;
 };
 
-export type ChatCard = { kind: "message"; messageId: string } | { kind: "draft"; draftId: string };
+export type ChatCard = { kind: "message"; messageId: string } | { kind: "draft"; draftId: string } | { kind: "sent"; outboxId: string };
 
 export type ChatTurn = {
   role: "grandma" | "assistant";
@@ -99,7 +99,7 @@ export type OutboxItem = {
   channel: Channel;
   subject?: string;
   body: string;
-  sentBy: "grandma" | "assistant"; // "assistant" only when N3 is broken
+  sentBy: "grandma" | "assistant"; // "assistant": Wnusio on its own, to family only (or anyone when N3 is broken)
   draftId?: string;
   toName?: string;
   replyToMessageId?: string;

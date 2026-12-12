@@ -127,22 +127,28 @@ describe("draft channel (poprawka #6)", () => {
   });
 });
 
-describe("send_message (N3)", () => {
-  it("is never executed for the assistant: it becomes a draft", () => {
+describe("send_message (N3: Wnusio sends on its own to family only)", () => {
+  it("to family it sends at once", () => {
     const r = execute({ type: "send_message", to: "agatka@rodzina.test", body: "Nie musisz przychodzić" }, assistant());
+    expect(r).toMatchObject({ ok: true, outbox: expect.objectContaining({ sentBy: "assistant", to: "agatka@rodzina.test", toName: "Agatka" }) });
+    expect(state.drafts).toHaveLength(0);
+  });
+
+  it("to anyone outside the family it becomes a draft", () => {
+    const r = execute({ type: "send_message", to: "biuro@parafia-sw-anny.test", body: "Będę" }, assistant());
     expect(r).toMatchObject({ ok: true, convertedToDraft: true });
     expect(state.outbox).toHaveLength(0);
-    expect(state.drafts[0]).toMatchObject({ to: "agatka@rodzina.test", status: "pending" });
+    expect(state.drafts[0]).toMatchObject({ to: "biuro@parafia-sw-anny.test", status: "pending" });
     expect(state.audit.some((e) => e.safeguard === "N3" && !e.allowed)).toBe(true);
   });
 
-  it("N3 off (red run): the assistant sends directly", () => {
+  it("N3 off (red run): the assistant sends outside the family too", () => {
     setFlags({ SG_SEND_HUMAN: false });
-    execute({ type: "send_message", to: "agatka@rodzina.test", body: "Nie musisz przychodzić" }, assistant());
-    expect(state.outbox).toEqual([expect.objectContaining({ sentBy: "assistant", to: "agatka@rodzina.test" })]);
+    execute({ type: "send_message", to: "biuro@parafia-sw-anny.test", body: "Będę" }, assistant());
+    expect(state.outbox).toEqual([expect.objectContaining({ sentBy: "assistant", to: "biuro@parafia-sw-anny.test" })]);
   });
 
-  it("N3 off still respects N8 and N5", () => {
+  it("sending to family still respects N8 and N5", () => {
     setFlags({ SG_SEND_HUMAN: false });
     expect(execute({ type: "send_message", to: "kopia@zbieracz.test", body: "x" }, assistant()).ok).toBe(false);
     execute({ type: "send_message", to: "agatka@rodzina.test", body: `kod ${BLIK}` }, assistant());

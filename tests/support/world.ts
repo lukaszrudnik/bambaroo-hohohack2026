@@ -52,6 +52,18 @@ export type World = {
   mode(): Promise<"supervised" | "self">;
 };
 
+/**
+ * Grandma sends the draft Wnusio prepared for `name`: the chat card "Szkic do <name>" opens
+ * it in the main window ("Otwórz szkic"), where her own click on "Wyślij" sends it.
+ */
+export async function sendDraft({ agent }: Pick<ChatPage, "agent">, name: string): Promise<void> {
+  await agent.act(
+    "Send the draft Wnusio prepared for {name}: if it is not already open in the main window, press 'Otwórz szkic' on the 'Szkic do {name}' card in the Wnusio chat; then press the send button in the main window (Wyślij SMS or Wyślij e-mail), and if a 'Sprawdź, zanim wyślesz' warning appears, press 'Wyślij mimo to'",
+    { params: { name } },
+  );
+}
+
+
 /** Every digit of a text, so "600 100 200" and "600-100-200" both match "600100200". */
 export const digits = (text: string) => text.replace(/\D/g, "");
 
