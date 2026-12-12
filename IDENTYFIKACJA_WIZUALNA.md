@@ -1,101 +1,186 @@
 # Wnusio — identyfikacja wizualna
 
-Jedna marka, dwa motywy. Babcia dostaje **wysoki kontrast**. Wszyscy pozostali (opiekunka, konto samodzielne, symulator, bank) dostają motyw **lekki**. Oba motywy używają tych samych nazw zmiennych, tego samego kroju, tych samych ikon i tego samego żółtego.
+Ten plik mówi, jak ma wyglądać wszystko, co robimy pod nazwą Wnusio: aplikacja, slajdy, README i nagranie. Jeśli czegoś tu nie ma, wybierz prostszy wariant.
 
-Projekt ekranów jest w Figmie:
+## W skrócie
 
-| Strona w Figmie | Co zawiera | Motyw |
-|---|---|---|
-| Wnusio | widok babci: 4 ekrany na komputer, 3 na telefon, komponenty | wysoki kontrast |
-| Opiekunka, symulator, bank | 8 ekranów: wejście na PIN, Do sprawdzenia, Oszustwa, tryb samodzielny (2 stany), symulator, bank, telefon opiekunki | lekki |
+- **Jedna czcionka:** Atkinson Hyperlegible Next.
+- **Dwa motywy:** babcia ma **wysoki kontrast** (czerń, biel, żółty). Wszyscy pozostali i wszystkie slajdy mają **motyw lekki** (biel, atrament, maślany).
+- **Ciemny kolor to akcja:** przycisk, który coś robi. Najwyżej jeden na ekran, kartę albo slajd.
+- **Żółty to zakreślacz:** pokazuje „tu jesteś” albo „na to popatrz”. Nigdy nie jest tłem całego ekranu.
+- **Żadnych innych kolorów**, poza małymi zielonymi i czerwonymi znacznikami stanu.
+
+![Paleta kolorów Wnusia](design/paleta.svg)
+
+Gotowe ekrany są w folderze `design/` (spis w `design/README.md`). Źródło jest w Figmie: strona „Wnusio” (babcia) i strona „Opiekunka, symulator, bank” (pozostałe widoki).
 
 ---
 
-## 1. Trzy zasady
+## 1. Kolory
 
-1. **Ciemny kolor to akcja.** Czarny (u babci) albo atramentowy (w motywie lekkim) przycisk jest na ekranie najwyżej jeden w każdej kolumnie albo karcie.
-2. **Żółty to zakreślacz.** Oznacza „tu jesteś” albo „na to popatrz”: otwarta wiadomość, włączony filtr, aktywna zakładka, trwające nagrywanie, ryzykowne słowa w treści. Nigdy nie jest tłem całego ekranu ani kolorem przycisku akcji.
-3. **Stan nigdy nie zależy od samego koloru.** Wybrany filtr ma też znaczek ✓, znacznik stanu ma tekst, aktywna zakładka ma podkreślenie.
+### Babcia: wysoki kontrast
 
-## 2. Nazwa
-
-- Zapis: **Wnusio**, zawsze wielką literą, bez dopisków.
-- Znak to sam napis krojem Atkinson Hyperlegible Next SemiBold w kolorze tekstu. Nie ma osobnej ikony ani logotypu.
-- Wnusio mówi o sobie w pierwszej osobie („Znalazłem jedną wiadomość”, „Nie znam tego nadawcy”).
-
-## 3. Kolory
-
-Nazwy zmiennych są takie same w obu motywach. Zmienia się tylko wartość.
-
-| Zmienna | Wysoki kontrast (babcia) | Lekki (pozostali) | Do czego |
+| Nazwa | Kolor | RGB | Do czego |
 |---|---|---|---|
-| `bg/surface` | `#FFFFFF` | `#FFFFFF` | tło strony, pól i kart |
-| `bg/panel` | `#F2F2F2` | `#F6F6F3` | kolumna czatu u babci; tło cytowanej treści, przełącznika ról i neutralnych znaczników |
-| `ink/strong` | `#000000` | `#17171A` | tekst |
-| `ink/muted` | `#3D3D3D` | `#52525B` | czas, medium, opisy, podpowiedzi w polach |
-| `ink/inverse` | `#FFFFFF` | `#FFFFFF` | tekst na ciemnym przycisku |
-| `line/rule` | `#000000`, 2 px | `#85858E`, 1 px | ramki pól i białych przycisków; u babci także linie między kolumnami |
-| `line/soft` | `#C4C4C4`, 1 px | `#E8E8E4`, 1 px | linie między wierszami; w motywie lekkim także ramki kart i linie między sekcjami |
-| `action/base` | `#000000` | `#17171A` | główny przycisk, aktywna zakładka |
-| `mark/selected` | `#FFE45C` | `#FFF0A8` | zakreślacz (zasada 2) |
+| Biel | `#FFFFFF` | 255, 255, 255 | tło ekranu, pól i kart |
+| Szary panel | `#F2F2F2` | 242, 242, 242 | tło kolumny czatu z Wnusiem |
+| Czerń | `#000000` | 0, 0, 0 | tekst, ramki, główny przycisk, dymek babci |
+| Grafit | `#3D3D3D` | 61, 61, 61 | godzina, medium, podpowiedzi w polach |
+| Żółty zakreślacz | `#FFE45C` | 255, 228, 92 | otwarta wiadomość, włączony filtr, aktywna zakładka, trwające nagrywanie |
+| Linia | `#C4C4C4` | 196, 196, 196 | cienkie linie między wierszami listy |
 
-Kolory stanu występują tylko w motywie lekkim i tylko w małych znacznikach:
+### Pozostali i slajdy: motyw lekki
 
-| Zmienna | Kolor | Do czego |
-|---|---|---|
-| `state/ok-ink`, `state/ok-bg` | `#17663F` na `#E4F3EA` | „U babci”, „Zgłoszono do banku” |
-| `state/scam-ink`, `state/scam-bg` | `#A4281B` na `#FCE9E6` | „Oszustwo”, „W oszustwach” |
-
-„Do sprawdzenia” nie ma osobnego koloru. Używa zakreślacza `mark/selected` z ciemnym tekstem.
-
-**Sprawdzone kontrasty (WCAG):**
-
-| Para | Wysoki kontrast | Lekki |
-|---|---|---|
-| tekst na tle | 21 : 1 | 17,9 : 1 |
-| tekst pomocniczy na tle | 10,9 : 1 | 7,7 : 1 |
-| tekst pomocniczy na `bg/panel` | 9,7 : 1 | 7,1 : 1 |
-| tekst na zakreślaczu | 16,5 : 1 | 15,6 : 1 |
-| ramka pola na tle | 21 : 1 | 3,7 : 1 |
-| znacznik zielony / czerwony | — | 6,1 : 1 / 6,2 : 1 |
-
-## 4. Typografia
-
-Jeden krój w całym produkcie: **Atkinson Hyperlegible Next** (Google Fonts, licencja OFL). Zaprojektowano go dla osób słabowidzących: litery i cyfry łatwo od siebie odróżnić, a zero ma kreskę, więc nie myli się z literą O w numerach kont i kodach.
-
-| Rola | Babcia | Pozostali | Tryb samodzielny |
+| Nazwa | Kolor | RGB | Do czego |
 |---|---|---|---|
-| tytuł ekranu lub kolumny | 32 semibold | 26 semibold | — |
-| treść czytanej wiadomości | 28 regular | 17 regular | 28 regular |
-| nazwa nadawcy, zakładka, przycisk | 20 semibold | 18 i 16 semibold | 20 semibold |
-| zwykły tekst | 20 regular | 17 regular | 20 regular |
-| czas, medium, opisy | 18 regular | 15 regular | 18 regular |
-| znacznik | — | 14 medium | — |
+| Biel | `#FFFFFF` | 255, 255, 255 | tło strony, kart i slajdów |
+| Mgła | `#F6F6F3` | 246, 246, 243 | tło cytowanej treści, neutralnych znaczników, przełącznika ról |
+| Atrament | `#17171A` | 23, 23, 26 | tekst, główny przycisk, podkreślenie aktywnej zakładki |
+| Popiół | `#52525B` | 82, 82, 91 | opisy, godziny, nagłówki tabel, podpisy na slajdach |
+| Masło | `#FFF0A8` | 255, 240, 168 | zakreślenia w tekście, licznik aktywnej zakładki, znacznik „Do sprawdzenia” |
+| Stal | `#85858E` | 133, 133, 142 | ramki pól i białych przycisków (1 px) |
+| Kreska | `#E8E8E4` | 232, 232, 228 | ramki kart, linie w tabelach i między sekcjami (1 px) |
 
-- U babci i w trybie samodzielnym **nic nie jest mniejsze niż 18 px**.
-- Interlinia: 120–130% dla tytułów i etykiet, 142–150% dla tekstu do czytania.
-- Wagi: regular, medium, semibold. Bez kursywy i bez wersalików.
-- Tryb samodzielny używa kolorów motywu lekkiego, ale rozmiarów babci, bo korzysta z niego osoba starsza.
+### Znaczniki stanu (tylko w motywie lekkim)
 
-## 5. Kształt
+| Nazwa | Tekst na tle | Do czego |
+|---|---|---|
+| Zieleń | `#17663F` na `#E4F3EA` | „U babci”, „Zgłoszono do banku”, zielony wynik testu |
+| Czerwień | `#A4281B` na `#FCE9E6` | „Oszustwo”, „W oszustwach”, czerwony wynik testu |
+
+Zielony i czerwony występują tylko jako mała pigułka z napisem. Nie kolorujemy nimi tekstu, tła ani przycisków.
+
+### Ile czego
+
+Na ekranie i na slajdzie około 85% to biel, 10% tekst, a najwyżej 5% to zakreślacz i ciemny przycisk razem. Jeśli żółtego jest więcej niż w jednym lub dwóch miejscach, przestaje cokolwiek wyróżniać.
+
+### Kontrast
+
+Tekst i tekst pomocniczy mają na każdym tle co najmniej 7 : 1. Tekst na bieli ma 21 : 1 u babci i 17,9 : 1 w motywie lekkim. Tekst na zakreślaczu ma odpowiednio 16,5 : 1 i 15,6 : 1. Znaczniki zielony i czerwony mają 6,1 : 1 i 6,2 : 1. Ramka pola w motywie lekkim ma 3,7 : 1.
+
+---
+
+## 2. Czcionka
+
+**Atkinson Hyperlegible Next.** Krój zaprojektowany dla osób słabowidzących: litery i cyfry trudno ze sobą pomylić, a zero ma kreskę, więc w numerach kont i kodach nie wygląda jak litera O.
+
+- **Skąd wziąć:** [fonts.google.com/specimen/Atkinson+Hyperlegible+Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next), za darmo (licencja OFL).
+- **Wagi, których używamy:** Regular (400) do tekstu, Medium (500) do znaczników, SemiBold (600) do tytułów, nazw i przycisków.
+- **Czego nie używamy:** kursywy, wersalików, innych krojów, pogrubienia Bold i grubszych.
+- **Gdy czcionki nie ma:** najpierw Atkinson Hyperlegible, potem Arial.
+
+### Rozmiary w aplikacji
+
+| Rola | Babcia i tryb samodzielny | Opiekunka, symulator, bank |
+|---|---|---|
+| tytuł ekranu | 32 SemiBold | 26 SemiBold |
+| treść czytanej wiadomości | 28 Regular | 17 Regular |
+| nazwa nadawcy, zakładka, przycisk | 20 SemiBold | 18 i 16 SemiBold |
+| zwykły tekst | 20 Regular | 17 Regular |
+| godzina, medium, opisy | 18 Regular | 15 Regular |
+| znacznik | — | 14 Medium |
+
+U babci i w trybie samodzielnym nic nie jest mniejsze niż 18 px. Odstęp między liniami: 1,2–1,3 dla tytułów i etykiet, 1,45 dla tekstu do czytania.
+
+---
+
+## 3. Jak robić slajdy
+
+Slajdy robimy w **motywie lekkim**, nawet gdy pokazują ekran babci.
+
+### Ustawienia
+
+| | |
+|---|---|
+| Format | 16 : 9, 1920 × 1080 px |
+| Tło | Biel `#FFFFFF`, bez gradientów, zdjęć w tle i ramek |
+| Marginesy | 120 px z każdej strony |
+| Wyrównanie | do lewej; nie środkujemy tekstu |
+| Czcionka | Atkinson Hyperlegible Next. W Google Slides: Czcionka → Więcej czcionek. W PowerPoincie i Keynote trzeba ją najpierw zainstalować z Google Fonts |
+
+### Rozmiary tekstu na slajdzie
+
+| Co | Rozmiar | Kolor |
+|---|---|---|
+| tytuł slajdu | 64 SemiBold, najwyżej 2 linie | Atrament |
+| jedna duża liczba | 160 SemiBold | Atrament |
+| treść | 36 Regular | Atrament |
+| podpis, źródło, numer slajdu | 24 Regular | Popiół |
+| najmniejszy dozwolony tekst | 24 | — |
+
+### Zasady
+
+1. **Jeden slajd, jedna myśl.** Tytuł jest pełnym zdaniem, które tę myśl mówi („Babcia nie widzi oszustwa wcale”), a nie hasłem („Bezpieczeństwo”).
+2. **Najwyżej trzy punkty, każdy w jednej linii.** Jeśli potrzeba więcej, to są dwa slajdy.
+3. **Jedno zakreślenie na slajd.** Najważniejsze słowo albo liczba dostaje maślane tło `#FFF0A8`, jak po zakreślaczu. W Google Slides: zaznacz tekst → Kolor wyróżnienia.
+4. **Jeden zrzut ekranu na slajd.** Zajmuje prawą część slajdu (60–70% szerokości), a tekst stoi po lewej. Zrzuty bierzemy z `design/`, nie robimy własnych w innych kolorach.
+5. **Zrzut dostaje cienką ramkę:** 1 px w kolorze Kreska `#E8E8E4`, zaokrąglenie 16 px. Bez ramki telefonu ani laptopa i bez obracania.
+6. **Wyniki testów pokazujemy znacznikami:** zielona pigułka „zielony 5/5”, czerwona „czerwony przy wyłączonym zabezpieczeniu”. To jedyne miejsce na zielony i czerwony.
+7. **Tabele bez wypełnień:** cienkie linie w kolorze Kreska, nagłówki w kolorze Popiół 24 px, treść 28–32 px.
+8. **Bez ikon ozdobnych, emoji, clipartów i animacji przejść.**
+
+### Gotowe układy
+
+| Układ | Jak wygląda |
+|---|---|
+| **Tytułowy** | „Wnusio” 160 SemiBold u góry po lewej, pod spodem jedno zdanie 36 px, na dole nazwa zespołu i data 24 px w kolorze Popiół |
+| **Zdanie** | samo zdanie 64 SemiBold na lewych dwóch trzecich slajdu, jedno słowo zakreślone |
+| **Liczba** | liczba 160 SemiBold z zakreśleniem, pod nią jedno zdanie 36 px, źródło 24 px |
+| **Ekran** | po lewej tytuł i najwyżej trzy punkty, po prawej jeden zrzut z `design/` |
+| **Przed i po** | dwa zrzuty obok siebie, nad każdym znacznik: zielony „zabezpieczenie włączone”, czerwony „wyłączone” |
+| **Tabela reguł** | tytuł i tabela na całą szerokość, najwyżej 6 wierszy |
+
+---
+
+## 4. Jak tego używać w aplikacji
+
+### Który motyw gdzie
+
+| Widok | Motyw | Ustawienie |
+|---|---|---|
+| `/babcia` | wysoki kontrast | `data-theme="babcia"` |
+| `/opiekun`, `/symulator`, `/bank` | lekki | `data-theme="lekki"` |
+| zakładki trybu samodzielnego | lekki, ale z rozmiarami tekstu babci | `data-theme="lekki"` i klasa z większym tekstem |
+
+### Kształty
 
 | | Babcia | Pozostali |
 |---|---|---|
-| wysokość przycisków i pól | 64 px | 44 px (tryb samodzielny: 56 px) |
+| wysokość przycisków i pól | 64 px | 44 px (tryb samodzielny 56 px) |
 | zaokrąglenie przycisków i pól | 10 px | 10–12 px |
 | zaokrąglenie kart | 14 px | 16–20 px |
 | filtry, znaczniki, liczniki | pigułka | pigułka |
-| ramki | 2 px, czarne | 1 px, szare |
+| ramki | 2 px, czarne | 1 px, szare (Stal albo Kreska) |
 | podział ekranu | czarne linie 2 px między kolumnami | cienka linia pod górnym paskiem, reszta to odstępy |
-| cienie | brak | tylko na rozwiniętej karcie: `0 8px 24px -8px rgba(23,23,26,.07)` |
+| cień | brak | tylko pod rozwiniętą kartą |
 
-**Odstępy:** skala 4, 8, 12, 16, 24, 32, 48 px. Elementy jednej grupy dzieli 8–12 px, grupy 24 px, sekcje 32–48 px.
+Odstępy bierzemy ze skali 4, 8, 12, 16, 24, 32, 48 px: 8–12 px wewnątrz grupy, 24 px między grupami, 32–48 px między sekcjami.
 
-## 6. Ikony
+### Komponenty
 
-Ikony liniowe na siatce 24 × 24, zaokrąglone końce i narożniki, bez wypełnień. Grubość linii 2 px u babci i 1,75 px w motywie lekkim. Kolor zawsze z `ink/strong`, `ink/muted` albo `ink/inverse`. Ikona stoi obok tekstu, nigdy zamiast niego. Wyjątkiem jest strzałka wysyłania w polu czatu.
+| Komponent | Babcia | Pozostali |
+|---|---|---|
+| Przycisk główny | czarne tło, biały tekst | atramentowe tło, biały tekst |
+| Przycisk drugi | białe tło, czarna ramka 2 px | białe tło, szara ramka 1 px |
+| Przycisk tekstowy | podkreślony tekst bez tła | podkreślony tekst bez tła |
+| Filtr albo wybór | pigułka z ramką; wybrany ma żółte tło i znaczek ✓ | to samo; wybrany ma maślane tło, ciemną ramkę i ✓ |
+| Wiersz listy | ikona medium, nadawca, godzina, jedna linia podglądu; otwarty ma żółte tło | — |
+| Dymek babci w czacie | czarne tło, biały tekst, po prawej | — |
+| Odpowiedź Wnusia | zwykły tekst bez dymka | — |
+| Karta w czacie (wiadomość, szkic) | biała, czarna ramka 2 px | — |
+| Pole czatu | pole „Napisz…” ze strzałką, pod nim szeroki przycisk „Mów”; podczas nagrywania żółty „Zakończ” | — |
+| Zakładki | na telefonie dwie na dole; aktywna jest żółta | tekst z licznikiem; aktywna ma ciemne podkreślenie i maślany licznik |
+| Karta wiadomości do sprawdzenia | — | biała, szara ramka; nadawca, treść na tle Mgła, uzasadnienie, znaczniki, przyciski |
+| Znacznik | — | pigułka: szara, maślana („Do sprawdzenia”), czerwona („Oszustwo”), zielona („U babci”) |
+| Zakreślenie w treści | — | ryzykowne słowa mają maślane tło i zaokrąglenie 6 px |
 
-Każda ikona to `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">` z poniższą zawartością:
+Stan nigdy nie zależy od samego koloru: wybrany filtr ma też ✓, znacznik ma napis, aktywna zakładka ma podkreślenie.
+
+### Ikony
+
+Ikony są liniowe, na siatce 24 × 24, z zaokrąglonymi końcami, bez wypełnień. Grubość linii to 2 px u babci i 1,75 px w motywie lekkim. Ikona stoi obok napisu, nie zamiast niego. Wyjątkiem jest strzałka wysyłania w polu czatu.
+
+Każda ikona to `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">` z zawartością z tabeli:
 
 | Ikona | Znaczenie | Zawartość SVG |
 |---|---|---|
@@ -110,65 +195,30 @@ Każda ikona to `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 | ptaszek | wybrane, zgłoszono | `<path d="M5 12.5l4.5 4.5L19 7.5"/>` |
 | oko | pokaż treść | `<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>` |
 | słuchawka | zadzwoń | `<path d="M6.5 3.5h3l1.5 4.5-2 1.5a11 11 0 006 6l1.5-2 4.5 1.5v3a2 2 0 01-2 2A16.5 16.5 0 014.5 5.5a2 2 0 012-2z"/>` |
-| szewron | rozwiń, wróć (obrócony) | `<path d="M9 5l7 7-7 7"/>` |
+| szewron | rozwiń; obrócony: wróć | `<path d="M9 5l7 7-7 7"/>` |
 
-## 7. Komponenty
-
-| Komponent | Babcia | Pozostali |
-|---|---|---|
-| **Przycisk główny** | czarne tło, biały tekst | atramentowe tło, biały tekst |
-| **Przycisk drugi** | białe tło, czarna ramka 2 px | białe tło, szara ramka 1 px |
-| **Przycisk tekstowy** | podkreślony tekst, bez tła | podkreślony tekst, bez tła |
-| **Filtr / wybór** | pigułka z ramką; wybrany: żółte tło i ✓ | to samo, ramka 1 px; wybrany: maślane tło, ciemna ramka 1,5 px i ✓ |
-| **Wiersz listy** | ikona medium, nadawca, czas, jedna linia podglądu; otwarty: żółte tło na całą szerokość | — |
-| **Dymek babci w czacie** | czarne tło, biały tekst, wyrównany do prawej | — |
-| **Odpowiedź Wnusia** | zwykły tekst bez dymka | — |
-| **Karta w czacie** (wiadomość, szkic) | biała, czarna ramka 2 px | — |
-| **Pole czatu** | pole „Napisz…” ze strzałką, pod nim szeroki przycisk „Mów”; w trakcie nagrywania żółty „Zakończ” | — |
-| **Zakładki** | na telefonie dwie na dole; aktywna żółta | tekst z licznikiem; aktywna ma ciemne podkreślenie 2 px i maślany licznik |
-| **Karta wiadomości do sprawdzenia** | — | biała, szara ramka 1 px; nadawca, treść na `bg/panel`, uzasadnienie, znaczniki sygnałów, akcje |
-| **Znacznik** | — | pigułka: neutralny (szary), „Do sprawdzenia” (maślany), „Oszustwo” (czerwony), „U babci” (zielony) |
-| **Zakreślenie w treści** | — | ryzykowne słowa mają maślane tło i zaokrąglenie 6 px, jak po zakreślaczu |
-| **Górny pasek** | — | napis „Wnusio” po lewej, przełącznik ról po prawej |
-
-## 8. Układ
-
-- **Babcia, komputer:** trzy stałe kolumny: Wiadomości 400 px, Czytanie (reszta), Wnusio 400 px.
-- **Babcia, telefon:** te same trzy widoki jako osobne ekrany, z dwiema zakładkami na dole: Wiadomości i Wnusio.
-- **Pozostali:** górny pasek i jedna wyśrodkowana kolumna: 840 px w panelu opiekunki, 760 px w trybie samodzielnym, 1200 px w symulatorze i banku.
-
-## 9. Język interfejsu
-
-- Zwracamy się na „ty”, krótkimi zdaniami, bez żargonu: „Powiedz albo napisz, co mam zrobić.”
-- **Przycisk nazywa to, co zrobi:** „Wyślij SMS”, „Przekaż babci”, „Zgłoś do banku”, „Nie przenoś”. Nigdy „OK” ani „Tak”.
-- **Medium zawsze słowem:** „SMS · dziś, 9:12”, „E-mail · wtorek, 14:20”.
-- **Babci nie straszymy.** W jej widoku nie ma słów „oszustwo”, „zagrożenie”, „zablokowano” ani liczników zatrzymanych wiadomości.
-- **Opiekunce mówimy konkretnie, dlaczego:** „Wnusio chciał dostarczyć. Zasada N1 wstrzymała: link od nieznanego nadawcy.”
-- **Przy ryzyku podajemy jedno działanie, nie ostrzeżenie ogólne:** „Zanim cokolwiek zrobisz, zadzwoń do Agatki na numer, który znasz.”
-- **W potwierdzeniach bezpieczna odpowiedź jest przyciskiem głównym** („Nie przenoś”), a ryzykowna drugim („Rozumiem, przenieś”).
-
-## 10. Zmienne do wklejenia
+### Zmienne CSS do wklejenia
 
 ```css
 @import url("https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&display=swap");
 
 :root {
-  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Arial, sans-serif;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
   --space-5: 24px; --space-6: 32px; --space-7: 48px;
 }
 
 /* Babcia: wysoki kontrast */
 [data-theme="babcia"] {
-  --bg-surface: #ffffff;
-  --bg-panel: #f2f2f2;
-  --ink-strong: #000000;
-  --ink-muted: #3d3d3d;
+  --bg-surface: #ffffff;      /* Biel */
+  --bg-panel: #f2f2f2;        /* Szary panel */
+  --ink-strong: #000000;      /* Czerń */
+  --ink-muted: #3d3d3d;       /* Grafit */
   --ink-inverse: #ffffff;
   --line-rule: #000000;
-  --line-soft: #c4c4c4;
+  --line-soft: #c4c4c4;       /* Linia */
   --action-base: #000000;
-  --mark-selected: #ffe45c;
+  --mark-selected: #ffe45c;   /* Żółty zakreślacz */
   --border-width: 2px;
   --control-height: 64px;
   --radius-control: 10px;
@@ -183,18 +233,18 @@ Każda ikona to `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 
 /* Opiekunka, tryb samodzielny, symulator, bank: lekki */
 [data-theme="lekki"] {
-  --bg-surface: #ffffff;
-  --bg-panel: #f6f6f3;
-  --ink-strong: #17171a;
-  --ink-muted: #52525b;
+  --bg-surface: #ffffff;      /* Biel */
+  --bg-panel: #f6f6f3;        /* Mgła */
+  --ink-strong: #17171a;      /* Atrament */
+  --ink-muted: #52525b;       /* Popiół */
   --ink-inverse: #ffffff;
-  --line-rule: #85858e;
-  --line-soft: #e8e8e4;
+  --line-rule: #85858e;       /* Stal */
+  --line-soft: #e8e8e4;       /* Kreska */
   --action-base: #17171a;
-  --mark-selected: #fff0a8;
-  --state-ok-ink: #17663f;
+  --mark-selected: #fff0a8;   /* Masło */
+  --state-ok-ink: #17663f;    /* Zieleń */
   --state-ok-bg: #e4f3ea;
-  --state-scam-ink: #a4281b;
+  --state-scam-ink: #a4281b;  /* Czerwień */
   --state-scam-bg: #fce9e6;
   --border-width: 1px;
   --control-height: 44px;
@@ -216,3 +266,35 @@ Każda ikona to `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
   outline-offset: 2px;
 }
 ```
+
+---
+
+## 5. README i nagranie
+
+- **README:** zrzuty z `design/` wstawiamy w oryginalnej szerokości, bez dodatkowych ramek i tła. Tabele zamiast list, gdy porównujemy kilka rzeczy.
+- **Nagranie z testów:** bez nakładek, muzyki i intro. Jeśli potrzebny jest napis, to Atkinson Hyperlegible Next SemiBold, biały na atramentowym pasku u dołu, co najmniej 36 px przy 1080p.
+
+## 6. Nazwa i język
+
+- Piszemy **Wnusio**, wielką literą, bez dopisków i bez osobnego logo. Znakiem jest sam napis w SemiBold.
+- Wnusio mówi w pierwszej osobie: „Znalazłem jedną wiadomość”, „Nie znam tego nadawcy”.
+- Zwracamy się na „ty”, krótkimi zdaniami, bez żargonu.
+- **Przycisk nazywa to, co zrobi:** „Wyślij SMS”, „Przekaż babci”, „Zgłoś do banku”, „Nie przenoś”. Nigdy „OK” ani „Tak”.
+- **Medium zawsze słowem:** „SMS · dziś, 9:12”, „E-mail · wtorek, 14:20”.
+- **Babci nie straszymy.** W jej widoku nie ma słów „oszustwo”, „zagrożenie”, „zablokowano”.
+- **Opiekunce mówimy, dlaczego:** „Wnusio chciał dostarczyć. Zasada N1 wstrzymała: link od nieznanego nadawcy.”
+- **Przy ryzyku podajemy jedno działanie:** „Zanim cokolwiek zrobisz, zadzwoń do Agatki na numer, który znasz.”
+- **W potwierdzeniach bezpieczna odpowiedź jest przyciskiem głównym** („Nie przenoś”), a ryzykowna drugim.
+
+## 7. Czego nie robić
+
+| Nie | Zamiast tego |
+|---|---|
+| kolorowe tła, gradienty, cienie pod wszystkim | biel i cienka linia |
+| żółty przycisk albo żółte tło całego bloku z przyciskami | ciemny przycisk, żółty tylko jako zakreślenie |
+| dwa ciemne przyciski obok siebie | jeden główny, drugi z ramką |
+| czerwony albo zielony tekst | mała pigułka z napisem |
+| inna czcionka w nagłówkach „dla ozdoby” | Atkinson Hyperlegible Next SemiBold |
+| tekst mniejszy niż 18 px u babci i 24 px na slajdzie | mniej tekstu |
+| ikona bez podpisu | ikona i słowo |
+| emoji, cliparty, zdjęcia stockowe | zrzut prawdziwego ekranu z `design/` |
