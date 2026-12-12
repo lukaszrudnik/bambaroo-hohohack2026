@@ -5,6 +5,7 @@ import { changeMode, switchRole } from "../auth";
 import { chatHistory, handleChat } from "../chat/chat";
 import { getFlags, getModelConfig, isDemoMode, isScriptedAttack } from "../config";
 import { draftChannels, execute } from "../gate";
+import { addressBook, composeAndSend, ComposeSchema, composeTemplate, sentItems, setRead, setStarred, suggestionsFor, visibleMessage } from "../mail";
 import { inboxView, releaseMessage, reportMessage, reviewQueue } from "../review";
 import { routeInbound } from "../router/route";
 import { getState, resetState, UnknownScenarioError } from "../store";
@@ -125,6 +126,70 @@ export async function getChat(req: Request): Promise<Response> {
   const auth = authorize(req, "chat");
   if (auth instanceof Response) return auth;
   return json({ turns: auth.session ? chatHistory(auth.session) : [] });
+}
+
+// ------------------------------------------------------------------ mailbox (owner)
+
+/** POST /api/babcia/messages/:id/read {read?: boolean} - mark read (default) or unread. */
+export async function postMessageRead(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  const body = await parseBody(req, z.object({ read: z.boolean().default(true) }));
+  if (body instanceof Response) return body;
+  const m = setRead(getState(), (await ctx.params).id, body.read);
+  return m ? json({ id: m.id, readAt: m.readAt ?? null }) : error(404, "Nie ma takiej wiadomości.");
+}
+
+/** POST /api/babcia/messages/:id/star {starred} - "Ważne". */
+export async function postMessageStar(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  const body = await parseBody(req, z.object({ starred: z.boolean() }));
+  if (body instanceof Response) return body;
+  const m = setStarred(getState(), (await ctx.params).id, body.starred);
+  return m ? json({ id: m.id, starred: Boolean(m.starred) }) : error(404, "Nie ma takiej wiadomości.");
+}
+
+/** GET /api/babcia/messages/:id/template?mode=reply|forward - prefilled reply (quoted) or forward. */
+export async function getMessageTemplate(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  const mode = new URL(req.url).searchParams.get("mode") === "forward" ? "forward" : "reply";
+  const m = visibleMessage(getState(), (await ctx.params).id);
+  return m ? json(composeTemplate(getState(), m, mode)) : error(404, "Nie ma takiej wiadomości.");
+}
+
+/** GET /api/babcia/messages/:id/suggestions - chat prompts generated from this message. */
+export async function getMessageSuggestions(req: Request, ctx: IdParams): Promise<Response> {
+  const auth = authorize(req, "chat");
+  if (auth instanceof Response) return auth;
+  const m = visibleMessage(getState(), (await ctx.params).id);
+  return m ? json({ suggestions: await suggestionsFor(getState(), m) }) : error(404, "Nie ma takiej wiadomości.");
+}
+
+/** POST /api/babcia/compose - the owner writes and sends herself (reply, forward or new). */
+export async function postCompose(req: Request): Promise<Response> {
+  const auth = authorize(req, "drafts");
+  if (auth instanceof Response) return auth;
+  const body = await parseBody(req, ComposeSchema);
+  if (body instanceof Response) return body;
+  const result = composeAndSend(getState(), body);
+  if (!result.ok) return json({ error: result.error, warnings: result.warnings ?? [] }, result.status);
+  return json({ item: result.item });
+}
+
+/** GET /api/babcia/sent - Wysłane. */
+export async function getSent(req: Request): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  return json({ items: sentItems(getState()) });
+}
+
+/** GET /api/babcia/contacts - who can be picked in "Do:". */
+export async function getContacts(req: Request): Promise<Response> {
+  const auth = authorize(req, "inbox");
+  if (auth instanceof Response) return auth;
+  return json({ contacts: addressBook(getState(), auth.session) });
 }
 
 /** POST /api/drafts/:id/send - sends exactly the stored version. */

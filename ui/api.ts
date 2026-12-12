@@ -8,6 +8,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** The parsed JSON error body (e.g. `warnings` from /api/babcia/compose). */
+    public data?: Record<string, unknown> & { warnings?: unknown[] },
   ) {
     super(message);
   }
@@ -30,7 +32,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Błąd ${res.status}`;
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, data as ApiError["data"]);
   }
   return data as T;
 }

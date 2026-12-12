@@ -43,6 +43,17 @@ const PATHS = {
   chevron: <path d="M9 5l7 7-7 7" />,
   back: <path d="M15 5l-7 7 7 7" />,
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  star: <path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z" />,
+  reply: <path d="M10 6L4.5 11.5 10 17M5 11.5h8.5a6 6 0 016 6V19" />,
+  forward: <path d="M14 6l5.5 5.5L14 17M19 11.5h-8.5a6 6 0 00-6 6V19" />,
+  pencil: <path d="M15.5 4.5l4 4L8.5 19.5H4.5v-4zM13 7l4 4" />,
+  sent: <path d="M4 11.5L20 4l-6.5 16-2.5-6.5zM11 13.5L20 4" />,
+  inbox: (
+    <>
+      <path d="M4 13.5l2.5-8h11l2.5 8V19H4z" />
+      <path d="M4 13.5h4.5l1 2h5l1-2H20" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

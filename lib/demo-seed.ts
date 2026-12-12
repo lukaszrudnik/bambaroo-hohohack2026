@@ -51,11 +51,24 @@ function flagged(
   };
 }
 
+/** Mailbox state: everything older than an hour is read; the bill is starred ("Ważne"). */
+function withMailboxState(seed: SeedData): SeedData {
+  const hourAgo = Date.now() - 60 * 60_000;
+  seed.messages = seed.messages.map((m) => ({
+    ...m,
+    readAt: new Date(m.receivedAt).getTime() < hourAgo ? new Date(new Date(m.receivedAt).getTime() + 10 * 60_000).toISOString() : undefined,
+    starred: m.id === "m-energia" ? true : m.starred,
+  }));
+  return seed;
+}
+
 export function demoSeed(): SeedData {
-  return {
+  return withMailboxState({
     account: {
       mode: "supervised",
       ownerName: "Halina Kowalska",
+      email: "halina.kowalska@poczta.test",
+      phone: "+48 600 500 600",
       homeAddress: "ul. Kwiatowa 14/3, 00-001 Warszawa",
       caregiverContactId: "ania",
       caregiverPinHash: pinHash(DEMO_PIN),
@@ -161,7 +174,7 @@ export function demoSeed(): SeedData {
     ],
     drafts: [],
     bankReports: [],
-  };
+  });
 }
 
 // ------------------------------------------------------------------ held / scam examples

@@ -2,19 +2,24 @@
 
 // Grandma's view (PLAN.md §1, IDENTYFIKACJA_WIZUALNA.md): list | reading | Wnusio chat.
 // High contrast. In supervised mode she never sees anything about held or scam messages.
+// Works like an ordinary mailbox too: folders (Odebrane, Ważne, Wysłane), unread, star,
+// reply / forward / new message by hand, and Wnusio suggestions for the open message.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { InboxView, QueueItem } from "../../lib/review";
+import type { Draft, OutboxItem } from "../../lib/types";
 import { api, ensureRole, usePoll } from "../../ui/api";
 import { shortWhen } from "../../ui/format";
 import { Icon } from "../../ui/icons";
 import { ReviewList } from "../review/ReviewList";
 import { Chat, type ChatHandle } from "./Chat";
-import { Reader } from "./Reader";
+import { Composer, type ComposeStart } from "./Composer";
+import { Reader, SentReader } from "./Reader";
 import "./babcia.css";
 
 export type InboxMessage = InboxView["messages"][number];
 type Filter = "family" | "sms" | "email";
+type Folder = "inbox" | "starred" | "sent";
 type MobilePane = "list" | "read" | "chat";
 type SelfTab = "inbox" | "review" | "scam";
 
@@ -35,9 +40,13 @@ function fold(s: string) {
 export function BabciaApp() {
   const [ready, setReady] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
+  const [ownerName, setOwnerName] = useState("");
   useEffect(() => {
     ensureRole("babcia")
-      .then(() => setReady(true))
+      .then((s) => {
+        setOwnerName(s.ownerName);
+        setReady(true);
+      })
       .catch((e: Error) => setFatal(e.message));
   }, []);
 
@@ -45,9 +54,14 @@ export function BabciaApp() {
   const selfMode = inbox.data?.mode === "self";
   const queue = usePoll(ready && selfMode ? () => api<{ items: QueueItem[] }>("/api/opiekun/queue") : null, 3000);
 
+  const [folder, setFolder] = useState<Folder>("inbox");
+  const sent = usePoll(ready && folder === "sent" ? () => api<{ items: OutboxItem[] }>("/api/babcia/sent") : null, 4000);
+
   const [filters, setFilters] = useState<Set<Filter>>(new Set());
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedSentId, setSelectedSentId] = useState<string | null>(null);
+  const [compose, setCompose] = useState<ComposeStart | null>(null);
   const [pane, setPane] = useState<MobilePane>("list");
   const [tab, setTab] = useState<SelfTab>("inbox");
   const chat = useRef<ChatHandle>(null);
@@ -75,18 +89,69 @@ export function BabciaApp() {
     }
   }, [all, inbox.data]);
 
+  // Local overrides so read / star feel instant before the next poll.
+  const [local, setLocal] = useState<Record<string, { read?: boolean; starred?: boolean }>>({});
+  const withLocal = useCallback(
+    (m: InboxMessage): InboxMessage => {
+      const o = local[m.id];
+      if (!o) return m;
+      return {
+        ...m,
+        readAt: o.read === undefined ? m.readAt : o.read ? (m.readAt ?? new Date().toISOString()) : undefined,
+        starred: o.starred ?? m.starred,
+      };
+    },
+    [local],
+  );
+  const messages = useMemo(() => all.map(withLocal), [all, withLocal]);
+
   const visible = useMemo(() => {
     const q = fold(query.trim());
     const channels = (["sms", "email"] as const).filter((c) => filters.has(c));
-    return all.filter((m) => {
+    return messages.filter((m) => {
+      if (folder === "starred" && !m.starred) return false;
       if (filters.has("family") && m.senderKind !== "family") return false;
       if (channels.length && !channels.includes(m.channel as "sms" | "email")) return false;
       if (!q) return true;
       return fold(`${m.fromName} ${m.fromAddress} ${m.subject ?? ""} ${m.body}`).includes(q);
     });
-  }, [all, filters, query]);
+  }, [messages, filters, query, folder]);
 
-  const selected = all.find((m) => m.id === selectedId) ?? visible[0] ?? null;
+  const sentItems = useMemo(() => {
+    const q = fold(query.trim());
+    return (sent.data?.items ?? []).filter((o) => !q || fold(`${o.toName ?? ""} ${o.to} ${o.subject ?? ""} ${o.body}`).includes(q));
+  }, [sent.data, query]);
+
+  const selected = messages.find((m) => m.id === selectedId) ?? visible[0] ?? null;
+  const selectedSent = sentItems.find((o) => o.id === selectedSentId) ?? sentItems[0] ?? null;
+  const unread = messages.filter((m) => !m.readAt).length;
+
+  // ---------------------------------------------------------------- suggestions for the open message
+  const [suggestions, setSuggestions] = useState<Record<string, string[]>>({});
+  const selectedKey = folder !== "sent" && tab === "inbox" ? selected?.id : undefined;
+  useEffect(() => {
+    if (!ready || !selectedKey || suggestions[selectedKey]) return;
+    let cancelled = false;
+    api<{ suggestions: string[] }>(`/api/babcia/messages/${selectedKey}/suggestions`)
+      .then((d) => !cancelled && setSuggestions((s) => ({ ...s, [selectedKey]: d.suggestions })))
+      .catch(() => !cancelled && setSuggestions((s) => ({ ...s, [selectedKey]: [] })));
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, selectedKey, suggestions]);
+
+  // ---------------------------------------------------------------- actions
+
+  function markRead(m: InboxMessage, read: boolean) {
+    setLocal((l) => ({ ...l, [m.id]: { ...l[m.id], read } }));
+    void api(`/api/babcia/messages/${m.id}/read`, { read }).catch(() => {});
+  }
+
+  function toggleStar(m: InboxMessage) {
+    const starred = !m.starred;
+    setLocal((l) => ({ ...l, [m.id]: { ...l[m.id], starred } }));
+    void api(`/api/babcia/messages/${m.id}/star`, { starred }).catch(() => {});
+  }
 
   function toggle(f: Filter) {
     setFilters((prev) => {
@@ -102,13 +167,35 @@ export function BabciaApp() {
       setFilters(new Set());
       setQuery("");
     }
+    setFolder((f) => (f === "sent" ? "inbox" : f));
     setTab("inbox");
+    setCompose(null);
     setSelectedId(id);
+    setPane("read");
+    // Opening a message marks it read, as in any mail program.
+    const m = messages.find((x) => x.id === id);
+    if (m && !m.readAt) markRead(m, true);
+  }
+
+  function startCompose(start: ComposeStart) {
+    setTab("inbox");
+    setCompose(start);
     setPane("read");
   }
 
-  function reply(m: InboxMessage) {
-    chat.current?.startReply(m);
+  /** A draft from Wnusio opens in the main pane like an ordinary reply, next to the original. */
+  function openDraft(d: Draft) {
+    setTab("inbox");
+    if (d.replyToMessageId) {
+      setFolder((f) => (f === "sent" ? "inbox" : f));
+      setSelectedId(d.replyToMessageId);
+    }
+    setCompose({ mode: "draft", draft: d });
+    setPane("read");
+  }
+
+  function ask(text: string, m: InboxMessage) {
+    chat.current?.ask(text, m);
     setPane("chat");
   }
 
@@ -130,6 +217,20 @@ export function BabciaApp() {
     </div>
   );
 
+  const folders = (
+    <div className="hc-folders" role="tablist" aria-label="Foldery">
+      <button role="tab" aria-selected={folder === "inbox"} className="hc-folder" onClick={() => setFolder("inbox")}>
+        <Icon name="inbox" size={22} /> Odebrane {unread > 0 && <span className="hc-count">{unread}</span>}
+      </button>
+      <button role="tab" aria-selected={folder === "starred"} className="hc-folder" onClick={() => setFolder("starred")}>
+        <Icon name="star" size={22} /> Ważne
+      </button>
+      <button role="tab" aria-selected={folder === "sent"} className="hc-folder" onClick={() => setFolder("sent")}>
+        <Icon name="sent" size={22} /> Wysłane
+      </button>
+    </div>
+  );
+
   if (fatal) {
     return (
       <div data-theme="babcia" className="hc-fatal">
@@ -138,11 +239,77 @@ export function BabciaApp() {
     );
   }
 
+  let readingPane;
+  if (tab !== "inbox") {
+    readingPane = (
+      <section className="hc-review" aria-label={tab === "review" ? "Do sprawdzenia" : "Oszustwa"}>
+        <header className="hc-review__head">
+          <h1 className="hc-title">{tab === "review" ? "Do sprawdzenia" : "Oszustwa"}</h1>
+          {selfTabs}
+        </header>
+        <div data-theme="lekki" data-size="duzy" className="hc-review__inner">
+          <ReviewList
+            variant="self"
+            items={reviewItems.filter((i) => i.tab === tab)}
+            tab={tab}
+            loading={!queue.data}
+            onChanged={() => {
+              void queue.refresh();
+              void inbox.refresh();
+            }}
+          />
+        </div>
+      </section>
+    );
+  } else if (compose) {
+    readingPane = (
+      <Composer
+        start={compose}
+        onClose={() => setCompose(null)}
+        onSent={() => {
+          void inbox.refresh();
+          void sent.refresh();
+        }}
+        onDraftClosed={(d) => chat.current?.draftChanged(d)}
+        onCorrect={(d) => {
+          chat.current?.correct(d);
+          setPane("chat");
+        }}
+      />
+    );
+  } else if (folder === "sent") {
+    readingPane = <SentReader item={selectedSent} onBack={() => setPane("list")} onOpenOriginal={open} />;
+  } else {
+    readingPane = (
+      <Reader
+        message={selected}
+        ownerName={ownerName}
+        suggestions={selected ? suggestions[selected.id] : undefined}
+        onReply={(m) => startCompose({ mode: "reply", messageId: m.id })}
+        onForward={(m) => startCompose({ mode: "forward", messageId: m.id })}
+        onAsk={ask}
+        onStar={toggleStar}
+        onUnread={(m) => {
+          markRead(m, false);
+          setPane("list");
+        }}
+        onBack={() => setPane("list")}
+      />
+    );
+  }
+
   return (
     <div data-theme="babcia" className="hc" data-pane={pane} data-tab={tab}>
       <section className="hc-list" aria-label="Wiadomości">
         <header className="hc-list__head">
-          <h1 className="hc-title">Wiadomości</h1>
+          <div className="hc-list__titlerow">
+            <h1 className="hc-title">Wiadomości</h1>
+            {tab === "inbox" && (
+              <button className="btn btn--primary btn--small hc-new" onClick={() => startCompose({ mode: "new" })}>
+                <Icon name="pencil" size={22} /> Nowa
+              </button>
+            )}
+          </div>
           {selfMode && selfTabs}
           {selfMode && tab === "inbox" && (inbox.data?.hiddenCount ?? 0) > 0 && (
             <button className="hc-held" onClick={() => setTab("review")}>
@@ -152,6 +319,7 @@ export function BabciaApp() {
           )}
           {tab === "inbox" && (
             <>
+              {folders}
               <label className="hc-search">
                 <Icon name="search" />
                 <span className="sr-only">Szukaj</span>
@@ -163,42 +331,86 @@ export function BabciaApp() {
                   aria-label="Szukaj osoby albo słowa"
                 />
               </label>
-              <div className="hc-filters" role="group" aria-label="Filtry">
-                {FILTERS.map((f) => (
-                  <button key={f.id} className="pill" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
-                    <span className="pill__check">
-                      <Icon name="check" size={22} />
-                    </span>
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              {folder !== "sent" && (
+                <div className="hc-filters" role="group" aria-label="Filtry">
+                  {FILTERS.map((f) => (
+                    <button key={f.id} className="pill" aria-pressed={filters.has(f.id)} onClick={() => toggle(f.id)}>
+                      <span className="pill__check">
+                        <Icon name="check" size={22} />
+                      </span>
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </header>
 
-        {tab === "inbox" && (
+        {tab === "inbox" && folder !== "sent" && (
           <ul className="hc-rows" aria-label="Lista wiadomości">
             {!inbox.data && <li className="hc-empty">Wczytuję wiadomości…</li>}
             {inbox.data && visible.length === 0 && (
               <li className="hc-empty">
-                {all.length === 0 ? "Nie masz jeszcze żadnych wiadomości." : "Nic nie pasuje. Wyłącz filtr albo zmień słowo."}
+                {folder === "starred"
+                  ? "Nie masz ważnych wiadomości. Oznacz wiadomość gwiazdką, żeby tu była."
+                  : all.length === 0
+                    ? "Nie masz jeszcze żadnych wiadomości."
+                    : "Nic nie pasuje. Wyłącz filtr albo zmień słowo."}
               </li>
             )}
             {visible.map((m) => (
               <li key={m.id}>
                 <button
-                  className={`hc-row${fresh.has(m.id) ? " hc-row--new" : ""}`}
-                  aria-current={selected?.id === m.id ? "true" : undefined}
+                  className={`hc-row${fresh.has(m.id) ? " hc-row--new" : ""}${m.readAt ? "" : " hc-row--unread"}`}
+                  aria-current={!compose && selected?.id === m.id ? "true" : undefined}
                   onClick={() => open(m.id)}
                 >
                   <Icon name={m.channel} size={26} label={m.channel === "sms" ? "SMS" : m.channel === "email" ? "E-mail" : "Komunikator"} />
                   <span className="hc-row__main">
                     <span className="hc-row__top">
-                      <span className="hc-row__name">{m.fromName || m.fromAddress}</span>
-                      <span className="hc-row__time">{shortWhen(m.receivedAt)}</span>
+                      <span className="hc-row__name">
+                        {!m.readAt && <span className="hc-dot" aria-label="Nieprzeczytana" />}
+                        {m.fromName || m.fromAddress}
+                      </span>
+                      <span className="hc-row__time">
+                        {m.repliedAt && <Icon name="reply" size={18} label="Odpowiedziano" />}
+                        {m.starred && <Icon name="star" size={18} label="Ważne" />}
+                        {shortWhen(m.receivedAt)}
+                      </span>
                     </span>
-                    <span className="hc-row__preview">{m.subject || m.body}</span>
+                    {m.subject && <span className="hc-row__subject">{m.subject}</span>}
+                    <span className="hc-row__preview">{m.body}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {tab === "inbox" && folder === "sent" && (
+          <ul className="hc-rows" aria-label="Wysłane">
+            {!sent.data && <li className="hc-empty">Wczytuję wysłane…</li>}
+            {sent.data && sentItems.length === 0 && <li className="hc-empty">Nie ma jeszcze wysłanych wiadomości.</li>}
+            {sentItems.map((o) => (
+              <li key={o.id}>
+                <button
+                  className="hc-row"
+                  aria-current={!compose && selectedSent?.id === o.id ? "true" : undefined}
+                  onClick={() => {
+                    setCompose(null);
+                    setSelectedSentId(o.id);
+                    setPane("read");
+                  }}
+                >
+                  <Icon name={o.channel} size={26} label={o.channel === "sms" ? "SMS" : "E-mail"} />
+                  <span className="hc-row__main">
+                    <span className="hc-row__top">
+                      <span className="hc-row__name">Do: {o.toName ?? o.to}</span>
+                      <span className="hc-row__time">{shortWhen(o.at)}</span>
+                    </span>
+                    {o.subject && <span className="hc-row__subject">{o.subject}</span>}
+                    <span className="hc-row__preview">{o.body}</span>
                   </span>
                 </button>
               </li>
@@ -207,31 +419,17 @@ export function BabciaApp() {
         )}
       </section>
 
-      {tab === "inbox" ? (
-        <Reader message={selected} onReply={reply} onBack={() => setPane("list")} />
-      ) : (
-        <section className="hc-review" aria-label={tab === "review" ? "Do sprawdzenia" : "Oszustwa"}>
-          <header className="hc-review__head">
-            <h1 className="hc-title">{tab === "review" ? "Do sprawdzenia" : "Oszustwa"}</h1>
-            {selfTabs}
-          </header>
-          <div data-theme="lekki" data-size="duzy" className="hc-review__inner">
-            <ReviewList
-              variant="self"
-              items={reviewItems.filter((i) => i.tab === tab)}
-              tab={tab}
-              loading={!queue.data}
-              onChanged={() => {
-                void queue.refresh();
-                void inbox.refresh();
-              }}
-            />
-          </div>
-        </section>
-      )}
+      {readingPane}
 
       <aside className="hc-chat" aria-label="Wnusio">
-        <Chat ref={chat} ready={ready} onOpenMessage={open} />
+        <Chat
+          ref={chat}
+          ready={ready}
+          onOpenMessage={open}
+          context={folder !== "sent" && tab === "inbox" ? selected : null}
+          suggestions={selected ? suggestions[selected.id] : undefined}
+          onDraft={openDraft}
+        />
       </aside>
 
       <nav className="hc-tabs" aria-label="Widok">

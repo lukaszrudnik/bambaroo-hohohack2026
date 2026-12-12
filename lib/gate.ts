@@ -158,9 +158,14 @@ function sendDraft(state: State, a: Extract<GateAction, { type: "send_draft" }>)
     body: draft.body,
     sentBy: "grandma",
     draftId: draft.id,
+    toName: draft.toName,
+    replyToMessageId: draft.replyToMessageId,
+    via: "chat",
     at: now(),
   };
   draft.status = "sent";
+  const answered = draft.replyToMessageId ? findMessage(state, draft.replyToMessageId) : undefined;
+  if (answered) answered.repliedAt = item.at;
   state.outbox.push(item);
   audit(state, { actor: "grandma", action: "send_draft", allowed: true, detail: `${draft.id} -> ${item.id} do ${item.to}` });
   return { ok: true, draft, outbox: item };
