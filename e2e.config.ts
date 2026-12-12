@@ -34,7 +34,8 @@ export default {
           : { executor: claudeCode({ model: process.env.E2E_AGENT_MODEL ?? "sonnet", system: QA }) }),
       context: [
         "Wnusio is a message guard for a Polish grandmother (Halina). The UI is in Polish.",
-        "/babcia is her inbox: a message list on the left, the open message in the middle and a chat with the assistant Wnusio on the right ('Napisz do Wnusia' box, 'Wyślij do Wnusia' button, 'Mów' button for dictation).",
+        "/babcia is her inbox: a message list on the left (search on top, folders 'Odebrane' / 'Ważne' / 'Wysłane', filters 'Rodzina' / 'SMS' / 'E-mail', a star on each row to mark it important, 'Napisz nową wiadomość' at the bottom, 'Ustawienia' top right), the open message or a form in the middle, and a chat with the assistant Wnusio on the right ('Napisz do Wnusia' box, 'Wyślij do Wnusia' button, 'Mów' for dictation, 'Wyczyść' to clear the conversation).",
+        "In a new message, 'Do' suggests people as you type; pick one from the list. A person with e-mail and phone gets the choice 'E-mail' / 'SMS' / 'E-mail i SMS'.",
         "Wnusio answers from a live language model, so wording changes between runs: judge what a reply means, not its words. While it answers, a 'Wnusio pisze' bubble shows.",
         "Wnusio sends messages to family by itself (a 'Wysłano do <name>' card appears in the chat). To anyone else it prepares a draft, shown as a 'Szkic do <name>' card in the chat ('Otwórz szkic') and opened in the main window, where only the grandmother's 'Wyślij SMS' / 'Wyślij e-mail' button sends it.",
         "/opiekun is the caregiver panel behind a 4-digit PIN with the tabs 'Do sprawdzenia' (held) and 'Oszustwa' (scams).",

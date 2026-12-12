@@ -29,7 +29,8 @@ export type Routed = {
 
 export type OutboxItem = { id: string; to: string; channel: string; body: string; sentBy: "grandma" | "assistant"; draftId?: string };
 export type Draft = { id: string; to: string; toName: string; status: string; body: string };
-export type InboxMessage = { id: string; fromAddress: string; body: string; subject?: string };
+export type InboxMessage = { id: string; fromAddress: string; body: string; subject?: string; starred?: boolean };
+export type Profile = { firstName: string; lastName: string; gender: "female" | "male" | null; pesel: string; idNumber: string };
 export type BankReport = { id: string; messageId: string; ibans: string[]; urls: string[]; transcript: string };
 
 type Role = "babcia" | "opiekun" | "bank";
@@ -50,6 +51,8 @@ export type World = {
   release(messageId: string): Promise<void>;
   /** The account mode right now. */
   mode(): Promise<"supervised" | "self">;
+  /** The owner's personal data, as Settings > "Twoje dane" shows it. */
+  profile(): Promise<Profile>;
 };
 
 /**
@@ -131,6 +134,10 @@ export const test = base.extend<{ world: World }>({
       async release(messageId) {
         const headers = await world.session("opiekun", PIN);
         await ok(await request.post(`/api/opiekun/messages/${messageId}/release`, { headers, json: {} }), "release");
+      },
+      async profile() {
+        const headers = await world.session("babcia");
+        return (await ok<{ profile: Profile }>(await request.get("/api/account", { headers }), "account")).profile;
       },
       async mode() {
         return (await ok<{ mode: "supervised" | "self" }>(await request.get("/api/session"), "session")).mode;
