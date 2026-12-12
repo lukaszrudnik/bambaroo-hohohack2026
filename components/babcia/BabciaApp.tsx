@@ -339,14 +339,14 @@ export function BabciaApp() {
             <span className="hc-list__tools">
               <button
                 className="hc-gear"
-                aria-label="Ustawienia"
                 aria-pressed={settings}
                 onClick={() => {
                   setSettings((s) => !s);
                   setPane("read");
                 }}
               >
-                <Icon name="settings" size={26} />
+                <Icon name="settings" size={24} />
+                <span className="hc-gear__label">Ustawienia</span>
               </button>
             </span>
           </div>

@@ -880,9 +880,6 @@
   .hc-list__titlerow .hc-title {
     font-size: 23px;
   }
-  .hc-list__titlerow .hc-new {
-    padding-inline: 12px;
-  }
 }
 
 .hc-list__tools {
@@ -1429,15 +1426,23 @@
   gap: var(--space-2);
 }
 
+/* Settings: a cog with its name, top right of the list, where people look for it. */
 .hc-gear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px 0 12px;
   border: 2px solid var(--line-rule);
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--bg-surface);
+  font: var(--text-label);
+  white-space: nowrap;
+}
+
+.hc-gear:hover {
+  background: var(--bg-panel);
 }
 
 .hc-gear[aria-pressed="true"] {
