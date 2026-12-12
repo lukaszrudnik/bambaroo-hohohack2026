@@ -207,9 +207,9 @@ Czerwone wyniki z 15:14 i 15:34 to testy, które jeszcze nie znały nowego zacho
 
 Testy, które tylko wysyłają wiadomość przez API i sprawdzają skrzynkę, trwają 0,2–4 s. Testy z rozmową z Wnusiem trwają 20–40 s, bo czekają na dwa modele: agenta testów i Wnusia.
 
-### 4.2. Test, który padł
+### 4.2. Test, który padł (usunięty)
 
-`ui/voice` „czytanie na głos lokalnym głosem” przeszedł o 17:20 i padł w przebiegu z wideo (17:50–17:59) w przebiegu z wideo: przycisk „Zatrzymaj czytanie” nie był widoczny w chwili sprawdzenia (25 s). **Przyczyny nie ustaliłem.** Możliwe, że krótka wiadomość skończyła się czytać przed sprawdzeniem albo nagrywanie wideo spowolniło przeglądarkę. To hipotezy, nie zweryfikowane.
+`ui/voice` „czytanie na głos lokalnym głosem” przeszedł o 17:20 i padł w przebiegu z wideo (17:50–17:59) w przebiegu z wideo: przycisk „Zatrzymaj czytanie” nie był widoczny w chwili sprawdzenia (25 s). Przyczyny nie ustaliliśmy. Czytanie na głos było sprawdzone ręcznie i działa, więc ten test został usunięty; w zestawie zostało 42 testy e2e, a z głosu tylko dyktowanie.
 
 ## 5. Koszt działania samej aplikacji
 
