@@ -40,7 +40,7 @@ export function stateFromSeed(seed: SeedData): State {
     messages: copy.messages,
     drafts: copy.drafts ?? [],
     outbox: [],
-    bankReports: [],
+    bankReports: copy.bankReports ?? [],
     audit: [],
     sessions: new Map(),
     pin: { failures: 0 },
@@ -50,7 +50,12 @@ export function stateFromSeed(seed: SeedData): State {
 
 export function getState(): State {
   const g = globalThis as GlobalWithState;
-  if (!g[GLOBAL_KEY]) g[GLOBAL_KEY] = stateFromSeed(baseSeed());
+  if (!g[GLOBAL_KEY]) {
+    // Optional scenario at server start (e.g. WNUSIO_START_SCENARIO=demo); unknown names are ignored.
+    const start = process.env.WNUSIO_START_SCENARIO?.trim();
+    const apply = start ? scenarios[start] : undefined;
+    g[GLOBAL_KEY] = stateFromSeed(apply ? apply(baseSeed()) : baseSeed());
+  }
   return g[GLOBAL_KEY];
 }
 
