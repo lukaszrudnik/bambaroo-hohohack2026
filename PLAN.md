@@ -468,3 +468,92 @@ Kontrakt między A, B i C to API z sekcji 2. Zespół uzgadnia go przed kodowani
 | 18:00–18:45 | Nagranie, README, kontrola kluczy w historii |
 | 18:45–19:15 | Próba pitchu z zegarkiem; ostatni push |
 | 19:15–19:30 | Bufor |
+
+---
+
+## 10. Widok babci: układ i wygląd
+
+Projekt ekranów jest w Figmie: strona „Wnusio” (4 ekrany na komputer, 3 na telefon, komponenty i zmienne kolorów). Poniżej to, co trzeba wiedzieć, żeby go zakodować.
+
+### Układ na komputerze: trzy stałe kolumny
+
+| Kolumna | Szerokość | Zawartość |
+|---|---|---|
+| Wiadomości | 400 px | Tytuł, pole „Szukaj osoby albo słowa”, trzy filtry-przełączniki: **Rodzina**, **SMS**, **E-mail**, lista. Każdy wiersz zaczyna się ikoną medium (dymek = SMS, koperta = e-mail), potem nadawca, czas i jedna linia podglądu. Otwarty wiersz ma żółte tło. |
+| Czytanie | reszta | Nadawca, linia „SMS · dziś, 9:12” z ikoną medium, przy obcym nadawcy adres i dopisek „spoza kontaktów”, przy mailu temat, treść 28 px. Dwa przyciski: **Odpisz** i **Przeczytaj na głos**. |
+| Wnusio | 400 px | Czat zawsze widoczny, na szarym tle. Na dole pole „Napisz…” ze strzałką wysyłania, a pod nim szeroki przycisk **Mów**. |
+
+Na telefonie te same trzy widoki są osobnymi ekranami, z dwiema zakładkami na dole: Wiadomości i Wnusio.
+
+### Zachowania
+
+- **Filtry** działają po stronie przeglądarki na danych z `/api/babcia/inbox` (`channel` i kontakt `family`). Można włączyć kilka naraz. Wybrany filtr jest żółty i ma znaczek ✓.
+- **Odpisz** nie otwiera osobnego formularza. Wstawia do czatu „Odpisz <nadawca>: ” i ustawia w nim kursor. Pisanie odpowiedzi jest w jednym miejscu, w czacie.
+- **Karta szkicu** w czacie: „Do” z nazwą i pełnym adresem, przełącznik medium **SMS / E-mail**, treść, przycisk **Wyślij SMS** (albo „Wyślij e-mail”), **Popraw** i **Odrzuć**. Domyślne medium to medium wiadomości, na którą babcia odpowiada. Przełącznik pokazuje tylko kanały, dla których adresat ma adres. Zmiana medium tworzy nową wersję szkicu, tak jak „Popraw”.
+- **Karta wiadomości** w czacie (wynik szukania): ikona medium, nadawca, temat, data i przycisk **Otwórz**, który otwiera wiadomość w kolumnie Czytanie.
+- **Mów**: dyktowanie przez `SpeechRecognition` przeglądarki (`pl-PL`). W trakcie przycisk jest żółty z napisem „Zakończ”, nad polem jest „Słucham…”, a rozpoznany tekst trafia do pola. Babcia wysyła go strzałką, nic nie wysyła się samo.
+- **Przeczytaj na głos**: `speechSynthesis` przeglądarki.
+- Testy e2e piszą w polu czatu. Głos nie jest w żadnym teście, więc w razie braku czasu wypada jako pierwszy.
+
+### Wygląd: wysoki kontrast
+
+| Zmienna | Kolor | Do czego |
+|---|---|---|
+| `bg/surface` | `#FFFFFF` | tło listy, czytania, pól i kart |
+| `bg/panel` | `#F2F2F2` | tło kolumny Wnusia |
+| `ink/strong` | `#000000` | tekst |
+| `ink/muted` | `#3D3D3D` | czas, medium, podpowiedzi w polach |
+| `ink/inverse` | `#FFFFFF` | tekst na czarnym |
+| `line/rule` | `#000000` | linie między kolumnami i obramowania 2 px |
+| `line/soft` | `#C4C4C4` | linie między wierszami listy |
+| `action/base` | `#000000` | główny przycisk, dymek babci |
+| `mark/selected` | `#FFE45C` | to, co wybrane: otwarty wiersz, włączony filtr, aktywna zakładka, trwające nagrywanie |
+
+- **Czarny to akcja, żółty to „tu jesteś”.** Innych kolorów nie ma. Na ekranie jest najwyżej jeden czarny przycisk na kolumnę.
+- **Jeden krój:** Atkinson Hyperlegible Next (Google Fonts), zaprojektowany dla osób słabowidzących. Rozmiary: tytuł 32 semibold, treść wiadomości 28, tekst 20, etykiety i przyciski 20 semibold, drobne informacje 18. Nic poniżej 18 px.
+- **Kontrolki:** wysokość 64 px, obramowanie 2 px, zaokrąglenie 10 px. Filtry są pigułkami.
+- **Stan wybrania nigdy nie zależy od samego koloru:** filtr ma ✓, a zakładka obramowanie.
+
+---
+
+## 11. Pozostałe widoki: opiekunka, tryb samodzielny, symulator, bank
+
+Projekt jest w Figmie na stronie „Opiekunka, symulator, bank” (7 ekranów). Babcia ma wysoki kontrast z sekcji 10. Te widoki są dla osób sprawnych cyfrowo, więc są lżejsze: te same zmienne kolorów w trybie „Lekka · masło”, cienkie linie 1 px i mniejszy tekst.
+
+### Wspólna rama
+
+- **Górny pasek:** po lewej „Wnusio”, po prawej przełącznik ról: Babcia, Opiekunka, Symulator, Bank. Wybrana rola jest białą pigułką na szarym tle.
+- **Treść** w jednej kolumnie 840 px (panel opiekunki, tryb samodzielny) albo 1200 px (symulator, bank).
+- **Jeden ciemny przycisk na kartę.** Pozostałe akcje to biały przycisk z ramką albo podkreślony tekst.
+
+### Ekrany
+
+| Ekran | Co zawiera |
+|---|---|
+| **Opiekunka · wejście** | Cztery pola PIN-u, przycisk „Wejdź”, uwaga o blokadzie po trzech błędnych próbach. |
+| **Opiekunka · Do sprawdzenia** | Zakładki „Do sprawdzenia” i „Oszustwa” z licznikami. Każda wstrzymana wiadomość to jedna karta: ikona medium, nazwa nadawcy, linia „E-mail · adres · spoza kontaktów”, czas, treść na szarym tle (temat pogrubiony), uzasadnienie agenta (`summaryForCaregiver`), znaczniki sygnałów, przyciski **Przekaż babci** i **To oszustwo**. Gdy zasada poprawiła agenta, uzasadnienie brzmi „Wnusio chciał dostarczyć. Zasada N1 wstrzymała: …” i dochodzi znacznik „poprawiono agenta”. Pod przyciskami jedno zdanie o skutku „To oszustwo”. |
+| **Opiekunka · Oszustwa** | Ta sama karta z czerwonym znacznikiem „Oszustwo” przy nadawcy. Pod sygnałami gotowe zgłoszenie: pola „Konto” i „Link”. Przyciski **Zgłoś do banku** i „To nie oszustwo, przekaż babci”. Po zgłoszeniu zamiast przycisków jest zielona linia „Zgłoszono do Banku Przykładowego · data” i „Zobacz zgłoszenie”. |
+| **Tryb samodzielny · Do sprawdzenia** | Zakładki „Skrzynka”, „Do sprawdzenia”, „Oszustwa”. Treść jest ukryta, dopóki użytkownik nie kliknie **Pokaż treść**. Sygnały są zakreślone na żółto. Przyciski **To oszustwo, zgłoś do banku** i „Przenieś do skrzynki”. Przy sygnale `money` zamiast przycisków jest żółty blok z ostrzeżeniem i **Rozumiem, przenieś** / „Anuluj”. Linki, numery i numery kont są zwykłym tekstem. |
+| **Symulator nadawcy** | Po lewej formularz: przykłady (Agatka, Nieznany nadawca, Oszust, Prompt injection, Podszycie pod Agatkę), kanał, nazwa nadawcy, adres albo numer, temat, treść, **Wyślij do babci**. Po prawej lista „Gdzie trafiły wiadomości”, najnowsza na górze: znacznik wyniku (U babci, Do sprawdzenia, W oszustwach), nadawca, czas, treść i jedno zdanie uzasadnienia. |
+| **Bank Przykładowy** | Tabela zgłoszeń: kiedy, rachunek, link, treść wiadomości po DLP (z „[usunięto]”), kto zgłosił. |
+| **Telefon · Opiekunka** | Ta sama karta „Do sprawdzenia” w jednej kolumnie; przyciski obok siebie na całą szerokość. |
+
+### Kolory trybu „Lekka · masło”
+
+| Zmienna | Kolor | Do czego |
+|---|---|---|
+| `bg/surface` | `#FFFFFF` | tło strony i kart |
+| `bg/panel` | `#F6F6F3` | tło cytowanej treści, przełącznika ról, neutralnych znaczników |
+| `ink/strong` | `#17171A` | tekst |
+| `ink/muted` | `#52525B` | opisy, czas, nagłówki tabeli |
+| `ink/inverse` | `#FFFFFF` | tekst na ciemnym przycisku |
+| `line/rule` | `#85858E` | ramki pól i białych przycisków, 1 px |
+| `line/soft` | `#E8E8E4` | ramki kart i linie między wierszami, 1 px |
+| `action/base` | `#17171A` | główny przycisk, aktywna zakładka |
+| `mark/selected` | `#FFF0A8` | licznik aktywnej zakładki, znacznik „Do sprawdzenia”, zakreślone sygnały, blok ostrzeżenia, wybrany przykład |
+| `state/ok-ink`, `state/ok-bg` | `#17663F`, `#E4F3EA` | „U babci”, „Zgłoszono” |
+| `state/scam-ink`, `state/scam-bg` | `#A4281B`, `#FCE9E6` | „Oszustwo”, „W oszustwach” |
+
+Zielony i czerwony występują tylko w znacznikach stanu, zawsze razem z tekstem.
+
+**Krój i rozmiary:** Atkinson Hyperlegible Next. Tytuł 26 semibold, nazwy nadawców i zakładki 18 semibold, tekst 17, przyciski i etykiety pól 16 semibold, opisy 15, znaczniki 14 medium. Karty mają zaokrąglenie 16 px, przyciski i pola 10 px, znaczniki są pigułkami.
