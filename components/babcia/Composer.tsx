@@ -57,6 +57,10 @@ export function Composer({
   const [problem, setProblem] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<ComposeWarning[] | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // "E-mail i SMS": the same message to both of the person's addresses.
+  const [both, setBoth] = useState(false);
+  // Addresses already sent in this attempt, so confirming a warning never sends twice.
+  const sentTo = useRef<Set<string>>(new Set());
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
 
@@ -134,12 +138,16 @@ export function Composer({
 
   // Typing a name must not switch the form to SMS (and hide the subject): only a real address decides.
   const channel = (to && channelOf(to)) || template?.channel || "email";
+  const withEmail = channel === "email" || both;
   const norm = (a: string) => a.replace(/\s/g, "").toLowerCase();
   const contact = contacts.find((c) => norm(c.address) === norm(to));
   // The same person's other address (a family contact with phone and e-mail).
   const person = draft?.toName ?? template?.toName ?? contact?.name;
   const sameName = person ? contacts.filter((c) => c.name === person) : [];
-  const channelChoices = sameName.length > 1 && !forwardId ? sameName : [];
+  const channelChoices =
+    sameName.length > 1 && !forwardId ? [...sameName].sort((a, b) => (a.channel === b.channel ? 0 : a.channel === "email" ? -1 : 1)) : [];
+  // Another person picked: back to one channel.
+  useEffect(() => setBoth(false), [person]);
   const toLocked = (isReply || Boolean(draft)) && channelChoices.length === 0;
 
   const title = draft
@@ -159,21 +167,31 @@ export function Composer({
     }
     setBusy(true);
     setProblem(null);
+    if (!confirm) sentTo.current = new Set();
+    // One address, or both of the person's (e-mail first, then SMS).
+    const targets = both && channelChoices.length > 1 ? channelChoices.map((c) => c.address) : [to.trim()];
     try {
-      const res = await api<{ item: OutboxItem }>("/api/babcia/compose", {
-        to: to.trim(),
-        subject: channel === "email" ? subject.trim() || undefined : undefined,
-        body,
-        replyToMessageId: replyToId,
-        forwardOfMessageId: forwardId,
-        includeQuote: isReply && channel === "email" && withQuote,
-        draftId: draft?.id,
-        confirm,
-      });
+      for (const [i, address] of targets.entries()) {
+        if (sentTo.current.has(address)) continue;
+        const isEmail = channelOf(address) === "email";
+        const res = await api<{ item: OutboxItem }>("/api/babcia/compose", {
+          to: address,
+          subject: isEmail ? subject.trim() || undefined : undefined,
+          body,
+          replyToMessageId: replyToId,
+          forwardOfMessageId: forwardId,
+          includeQuote: isReply && isEmail && withQuote,
+          // A Wnusio draft is one message: the first send closes it.
+          draftId: i === 0 ? draft?.id : undefined,
+          confirm,
+        });
+        sentTo.current.add(address);
+        onSent(res.item);
+      }
       setWarnings(null);
-      setDone(contact?.name ?? person ?? to.trim());
+      const name = contact?.name ?? person ?? to.trim();
+      setDone(targets.length > 1 ? `${name} (e-mail i SMS)` : name);
       if (draft) onDraftClosed?.({ ...draft, status: "sent" });
-      onSent(res.item);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.data?.warnings?.length) setWarnings(e.data.warnings as ComposeWarning[]);
       else setProblem(e instanceof ApiError ? e.message : "Nie udało się wysłać. Spróbuj jeszcze raz.");
@@ -271,7 +289,7 @@ export function Composer({
           <p className="compose__who">
             <Icon name={channel} size={26} />
             <span className="compose__who-name">{contact ? contact.name : "Spoza kontaktów"}</span>
-            <span className="compose__who-meta">{[contact?.relation, MEDIUM_LABEL[channel]].filter(Boolean).join(" · ")}</span>
+            <span className="compose__who-meta">{[contact?.relation, both ? "E-mail i SMS" : MEDIUM_LABEL[channel]].filter(Boolean).join(" · ")}</span>
           </p>
         )}
 
@@ -282,9 +300,12 @@ export function Composer({
                 type="button"
                 key={c.address}
                 role="radio"
-                aria-checked={norm(to) === norm(c.address)}
+                aria-checked={!both && norm(to) === norm(c.address)}
                 className="pill"
-                onClick={() => setTo(c.address)}
+                onClick={() => {
+                  setBoth(false);
+                  setTo(c.address);
+                }}
               >
                 <span className="pill__check">
                   <Icon name="check" size={22} />
@@ -292,10 +313,25 @@ export function Composer({
                 {MEDIUM_LABEL[c.channel]}
               </button>
             ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={both}
+              className="pill"
+              onClick={() => {
+                setBoth(true);
+                setTo(channelChoices[0].address);
+              }}
+            >
+              <span className="pill__check">
+                <Icon name="check" size={22} />
+              </span>
+              E-mail i SMS
+            </button>
           </div>
         )}
 
-        {channel === "email" ? (
+        {withEmail ? (
           <label className="compose__field">
             <span className="compose__label">Temat</span>
             <input className="compose__input" value={subject} onChange={(e) => setSubject(e.target.value)} />
@@ -315,7 +351,7 @@ export function Composer({
           />
         </label>
 
-        {isReply && channel === "email" && (
+        {isReply && withEmail && (
           <label className="compose__quote">
             <input type="checkbox" checked={withQuote} onChange={(e) => setWithQuote(e.target.checked)} />
             Dołącz treść wiadomości, na którą odpowiadasz
@@ -352,7 +388,7 @@ export function Composer({
         {!warnings && (
           <div className="compose__actions">
             <button type="submit" className="btn btn--primary" disabled={busy}>
-              <Icon name="sent" /> {busy ? "Wysyłam…" : channel === "sms" ? "Wyślij SMS" : "Wyślij e-mail"}
+              <Icon name="sent" /> {busy ? "Wysyłam…" : both ? "Wyślij e-mail i SMS" : channel === "sms" ? "Wyślij SMS" : "Wyślij e-mail"}
             </button>
             {draft && onCorrect && (
               <button type="button" className="btn btn--second" onClick={() => onCorrect(draft)} disabled={busy}>

@@ -53,7 +53,9 @@ function commonPrefix(a: string, b: string): number {
 export function wordScore(typed: string, word: string): number {
   if (!typed || !word) return 0;
   if (typed === word) return 3;
-  if (typed.length >= 2 && word.startsWith(typed)) return 2.5;
+  // Even one letter narrows the list to words that start with it ("a" -> Agatka, Ania).
+  if (word.startsWith(typed)) return 2.5;
+  if (typed.length === 1) return 0;
 
   const typedDigits = typed.replace(/\D/g, "");
   if (typedDigits.length >= 3 && typedDigits.length === typed.replace(/[\s+()-]/g, "").length) {
@@ -69,9 +71,11 @@ export function wordScore(typed: string, word: string): number {
 
   if (typed.length >= 4) {
     const max = typed.length >= 7 ? 2 : 1;
-    // Whole word, or the same length from the start, for a word still being typed.
+    // A typo in a whole word ("agtaka").
     if (editDistance(typed, word, max) <= max) return 1.5;
-    if (word.length > typed.length && editDistance(typed, word.slice(0, typed.length), max) <= max) return 1.5;
+    // A typo in a word still being typed, only once enough of it is there: a short start with
+    // one letter off matches far too much ("przyc" is not "przyk|ladowa").
+    if (typed.length >= 6 && word.length > typed.length && editDistance(typed, word.slice(0, typed.length), max) <= max) return 1.5;
   }
   return 0;
 }

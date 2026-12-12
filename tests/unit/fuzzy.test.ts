@@ -11,6 +11,8 @@ describe("wordScore", () => {
     ["rachunkiem", "rachunek", 2],
     ["agtaka", "agatka", 1.5],
     ["agatak", "agatka", 2],
+    ["a", "agatka", 2.5],
+    ["t", "tomek", 2.5],
     ["przychdnia", "przychodnia", 1.5],
   ])("%s ~ %s = %s", (typed, word, score) => {
     expect(wordScore(typed, word)).toBe(score);
@@ -21,6 +23,8 @@ describe("wordScore", () => {
     ["bank", "parafia"],
     ["ab", "xyz"],
     ["przych", "przykladowa"],
+    ["przyc", "przykladowa"],
+    ["a", "tomek"],
   ])("%s does not match %s", (typed, word) => {
     expect(wordScore(typed, word)).toBe(0);
   });
