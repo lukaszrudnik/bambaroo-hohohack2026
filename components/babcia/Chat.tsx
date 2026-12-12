@@ -304,6 +304,7 @@ export function Chat({
     setConfirmClear(false);
     speaker.stop();
     try {
+      // A lost session is renewed inside api() (ui/api.ts).
       await api("/api/babcia/chat/clear", {});
       setTurns([]);
       setReplyTo(null);

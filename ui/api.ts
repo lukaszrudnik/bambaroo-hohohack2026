@@ -16,6 +16,20 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  try {
+    return await request<T>(path, body);
+  } catch (e) {
+    // The grandma's session ended (the server restarted or the demo was reset): her view has no
+    // PIN, so start a new session for her and try once more, instead of failing silently.
+    if (e instanceof ApiError && e.status === 401 && path.startsWith("/api/babcia/")) {
+      await request("/api/session/switch", { role: "babcia" });
+      return request<T>(path, body);
+    }
+    throw e;
+  }
+}
+
+async function request<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "content-type": "application/json" },
