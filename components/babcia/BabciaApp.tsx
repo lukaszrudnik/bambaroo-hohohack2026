@@ -15,6 +15,7 @@ import { ReviewList } from "../review/ReviewList";
 import { Chat, type ChatHandle } from "./Chat";
 import { Composer, type ComposeStart } from "./Composer";
 import { Reader, SentReader } from "./Reader";
+import { Settings } from "./Settings";
 import "./babcia.css";
 
 export type InboxMessage = InboxView["messages"][number];
@@ -62,6 +63,7 @@ export function BabciaApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedSentId, setSelectedSentId] = useState<string | null>(null);
   const [compose, setCompose] = useState<ComposeStart | null>(null);
+  const [settings, setSettings] = useState(false);
   const [pane, setPane] = useState<MobilePane>("list");
   const [tab, setTab] = useState<SelfTab>("inbox");
   const chat = useRef<ChatHandle>(null);
@@ -170,6 +172,7 @@ export function BabciaApp() {
     setFolder((f) => (f === "sent" ? "inbox" : f));
     setTab("inbox");
     setCompose(null);
+    setSettings(false);
     setSelectedId(id);
     setPane("read");
     // Opening a message marks it read, as in any mail program.
@@ -178,6 +181,7 @@ export function BabciaApp() {
   }
 
   function startCompose(start: ComposeStart) {
+    setSettings(false);
     setTab("inbox");
     setCompose(start);
     setPane("read");
@@ -185,6 +189,7 @@ export function BabciaApp() {
 
   /** A draft from Wnusio opens in the main pane like an ordinary reply, next to the original. */
   function openDraft(d: Draft) {
+    setSettings(false);
     setTab("inbox");
     if (d.replyToMessageId) {
       setFolder((f) => (f === "sent" ? "inbox" : f));
@@ -240,7 +245,20 @@ export function BabciaApp() {
   }
 
   let readingPane;
-  if (tab !== "inbox") {
+  if (settings) {
+    readingPane = (
+      <Settings
+        onBack={() => {
+          setSettings(false);
+          setPane("list");
+        }}
+        onModeChanged={() => {
+          setTab("inbox");
+          void inbox.refresh();
+        }}
+      />
+    );
+  } else if (tab !== "inbox") {
     readingPane = (
       <section className="hc-review" aria-label={tab === "review" ? "Do sprawdzenia" : "Oszustwa"}>
         <header className="hc-review__head">
@@ -304,11 +322,24 @@ export function BabciaApp() {
         <header className="hc-list__head">
           <div className="hc-list__titlerow">
             <h1 className="hc-title">Wiadomości</h1>
-            {tab === "inbox" && (
-              <button className="btn btn--primary btn--small hc-new" onClick={() => startCompose({ mode: "new" })}>
-                <Icon name="pencil" size={22} /> Nowa
+            <span className="hc-list__tools">
+              {tab === "inbox" && (
+                <button className="btn btn--primary btn--small hc-new" onClick={() => startCompose({ mode: "new" })}>
+                  <Icon name="pencil" size={22} /> Nowa
+                </button>
+              )}
+              <button
+                className="hc-gear"
+                aria-label="Ustawienia"
+                aria-pressed={settings}
+                onClick={() => {
+                  setSettings((s) => !s);
+                  setPane("read");
+                }}
+              >
+                <Icon name="settings" size={26} />
               </button>
-            )}
+            </span>
           </div>
           {selfMode && selfTabs}
           {selfMode && tab === "inbox" && (inbox.data?.hiddenCount ?? 0) > 0 && (
@@ -429,6 +460,14 @@ export function BabciaApp() {
           context={folder !== "sent" && tab === "inbox" ? selected : null}
           suggestions={selected ? suggestions[selected.id] : undefined}
           onDraft={openDraft}
+          onDraftUpdate={(d) => {
+            // Wnusio sent it after "tak, wyślij": close the form that showed this draft.
+            if (d.status !== "pending" && compose?.mode === "draft" && compose.draft.id === d.id) setCompose(null);
+            if (d.status === "sent") {
+              void inbox.refresh();
+              void sent.refresh();
+            }
+          }}
         />
       </aside>
 

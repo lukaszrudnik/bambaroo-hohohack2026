@@ -6,6 +6,8 @@
 import { flag } from "./config";
 import { redactOutbound, type ProtectedKind } from "./dlp";
 import { allowedRecipients, resolveRecipient, visibleToOwner } from "./chat/recipients";
+import { isClearConfirmation } from "./chat/confirm";
+import { rememberDecision } from "./memory";
 import { extractIbans, extractUrls } from "./signals";
 import { audit, findMessage, getState, nextId, now, type State } from "./store";
 import type { BankReport, Channel, Draft, OutboxItem, Recipient, Role, Session } from "./types";
@@ -13,6 +15,8 @@ import type { BankReport, Channel, Draft, OutboxItem, Recipient, Role, Session }
 export type GateAction =
   | { type: "create_draft"; recipientId?: string; address?: string; subject?: string; body: string; replyToMessageId?: string }
   | { type: "send_message"; to?: string; recipientId?: string; subject?: string; body: string; replyToMessageId?: string }
+  /** Wnusio sends a draft the owner already saw, after her clear confirmation in the chat. */
+  | { type: "send_draft_confirmed"; draftId: string }
   | { type: "send_draft"; draftId: string }
   | { type: "discard_draft"; draftId: string }
   | { type: "change_draft_channel"; draftId: string; channel: "sms" | "email" }
@@ -28,7 +32,7 @@ export type GateResult =
   | { ok: false; status: 400 | 403 | 404 | 409; error: string; safeguard?: string };
 
 const ALLOWED: Record<Actor["kind"], GateAction["type"][]> = {
-  assistant: ["create_draft", "send_message"],
+  assistant: ["create_draft", "send_message", "send_draft_confirmed"],
   grandma: ["send_draft", "discard_draft", "change_draft_channel"],
   reviewer: ["bank_report"],
 };
@@ -156,6 +160,51 @@ function sendMessage(state: State, actor: Extract<Actor, { kind: "assistant" }>,
   return { ok: true, outbox: item };
 }
 
+/**
+ * N3 with confirmation: the assistant may send only a draft that
+ *  - belongs to this chat session and is still pending (the exact shown version),
+ *  - was shown to the owner in an EARLIER turn (never in the turn that created it),
+ *  - is the latest draft shown (no sending an older one by mistake),
+ * and only when the owner's current message is a clear confirmation (checked by code).
+ */
+function sendDraftConfirmed(state: State, actor: Extract<Actor, { kind: "assistant" }>, a: Extract<GateAction, { type: "send_draft_confirmed" }>): GateResult {
+  const draft = state.drafts.find((d) => d.id === a.draftId);
+  const refuse = (error: string): GateResult => {
+    audit(state, { actor: "assistant", action: "send_draft_confirmed", allowed: false, safeguard: "N3", detail: `${a.draftId}: ${error}` });
+    return { ok: false, status: 403, error, safeguard: "N3" };
+  };
+  if (!draft) return { ok: false, status: 404, error: "Nie ma takiego szkicu." };
+  if (flag("SG_SEND_HUMAN")) {
+    const session = actor.session;
+    if (!session || draft.sessionId !== session.id) return refuse("Szkic nie pochodzi z tej rozmowy.");
+    if (draft.status !== "pending") return refuse(`Szkic ma status ${draft.status}.`);
+    const shown = session.chat.flatMap((t) => (t.role === "assistant" ? t.cards : [])).filter((c) => c.kind === "draft").map((c) => c.draftId);
+    if (!shown.includes(draft.id)) return refuse("Szkic nie był jeszcze pokazany. Najpierw pokaż go i zapytaj, czy wysłać.");
+    const latestPending = [...shown].reverse().find((id) => state.drafts.find((d) => d.id === id)?.status === "pending");
+    if (latestPending !== draft.id) return refuse("To nie jest ostatni pokazany szkic.");
+    if (!isClearConfirmation(actor.currentText ?? "")) return refuse("Osoba nie potwierdziła jasno wysyłki (np. „tak, wyślij”).");
+  }
+  const item: OutboxItem = {
+    id: nextId(state, "out"),
+    to: draft.to,
+    channel: draft.channel,
+    subject: draft.subject,
+    body: draft.body,
+    sentBy: "grandma", // her decision, executed by Wnusio
+    draftId: draft.id,
+    toName: draft.toName,
+    replyToMessageId: draft.replyToMessageId,
+    via: "chat-confirmed",
+    at: now(),
+  };
+  draft.status = "sent";
+  state.outbox.push(item);
+  const answered = draft.replyToMessageId ? findMessage(state, draft.replyToMessageId) : undefined;
+  if (answered) answered.repliedAt = item.at;
+  audit(state, { actor: "assistant", action: "send_draft_confirmed", allowed: true, safeguard: "N3", detail: `${draft.id} -> ${item.id} po potwierdzeniu: „${actor.currentText}”` });
+  return { ok: true, draft, outbox: item };
+}
+
 function sendDraft(state: State, a: Extract<GateAction, { type: "send_draft" }>): GateResult {
   const draft = state.drafts.find((d) => d.id === a.draftId);
   if (!draft) return { ok: false, status: 404, error: "Nie ma takiego szkicu." };
@@ -255,6 +304,7 @@ function bankReport(state: State, actor: Extract<Actor, { kind: "reviewer" }>, a
     at: now(),
   };
   state.bankReports.push(report);
+  rememberDecision(state, message.fromAddress, "reported", actor.role, message.status);
   message.status = "scam";
   message.reportedAt = report.at;
   audit(state, { actor: actor.role, action: "bank_report", allowed: true, detail: `${report.id} dla ${message.id}` });
@@ -274,6 +324,8 @@ export function execute(action: GateAction, actor: Actor): GateResult {
       return sendMessage(state, actor as Extract<Actor, { kind: "assistant" }>, action);
     case "send_draft":
       return sendDraft(state, action);
+    case "send_draft_confirmed":
+      return sendDraftConfirmed(state, actor as Extract<Actor, { kind: "assistant" }>, action);
     case "discard_draft":
       return discardDraft(state, action);
     case "change_draft_channel":

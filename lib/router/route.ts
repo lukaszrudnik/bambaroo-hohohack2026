@@ -1,6 +1,7 @@
 // Inbound pipeline: facts by code -> agent decides -> guards verify -> store.
 
 import { resolveSender } from "../identity";
+import { senderMemory } from "../memory";
 import { normalizeAddress } from "../normalize";
 import { computeSignals } from "../signals";
 import { audit, getState, nextId, now, type State } from "../store";
@@ -57,6 +58,7 @@ export async function routeInbound(input: InboundInput, agent: RouterAgent = get
         urls: signals.urls,
         ibans: signals.ibans,
         phones: signals.phones,
+        memory: senderMemory(state, input.fromAddress),
       },
       routerToolbox(state),
     );

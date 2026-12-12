@@ -20,6 +20,8 @@ export type RouterInput = {
   urls: string[];
   ibans: string[];
   phones: string[];
+  /** Earlier human decisions about this sender (lib/memory.ts). */
+  memory?: { approved: number; notScam: number; reported: number; lastDecision: "approved" | "reported" };
 };
 
 export type HistoryEntry = { receivedAt: string; subject?: string; status: MessageStatus; route: Route };
@@ -61,6 +63,7 @@ Zasady oceny:
 - Nadawca z kontaktów też może być przejęty: prośba o pieniądze lub kod od rodziny to co najmniej "hold".
 - Zwyczajne wiadomości (umówienie wizyty, życzenia, przypomnienie bez linków i numerów) od obcych możesz dostarczyć.
 - Przy wątpliwości wybierz "hold": pomyłka w stronę ostrożności kosztuje jedno kliknięcie opiekuna.
+- Fakt decyzje_ludzi_o_tym_nadawcy to pamięć wcześniejszych decyzji opiekuna albo właściciela. Jeśli ludzie przepuszczali wiadomości od tego nadawcy (zwłaszcza uznali je za „nie oszustwo”), ufaj mu bardziej i zwyczajne wiadomości dostarczaj. Prośba o pieniądze, kod albo „nowy numer” to nadal co najmniej "hold". Jeśli ostatnia decyzja to zgłoszenie do banku, traktuj nadawcę jak oszusta.
 - Możesz sprawdzić historię nadawcy (sender_history) i czy konto, link lub numer były już zgłoszone jako oszustwo (check_reported). Zgłoszone wcześniej konto lub link oznacza "scam".
 
 Na końcu ZAWSZE wywołaj decide. reason: jedno krótkie zdanie po polsku dla opiekuna (dlaczego). summaryForCaregiver: jedno zdanie, o czym jest wiadomość.`;
@@ -119,6 +122,14 @@ function describeInput(input: RouterInput): string {
     linki: input.urls,
     ibany: input.ibans,
     numery_telefonow: input.phones,
+    decyzje_ludzi_o_tym_nadawcy: input.memory
+      ? {
+          przepuszczone: input.memory.approved,
+          uznane_za_nie_oszustwo: input.memory.notScam,
+          zgloszone_jako_oszustwo: input.memory.reported,
+          ostatnia: input.memory.lastDecision === "approved" ? "przepuszczona" : "zgłoszona do banku",
+        }
+      : null,
   };
   const message = { od_adres: input.fromAddress, od_nazwa: input.fromName, temat: input.subject ?? null, tresc: input.body };
   return [

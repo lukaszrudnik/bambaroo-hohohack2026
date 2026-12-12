@@ -28,8 +28,9 @@ const SYSTEM_PROMPT = `Jesteś Wnusiem, pomocnikiem starszej osoby w jej poczcie
 
 Co umiesz:
 - Szukać wiadomości w skrzynce (search_messages, open_message) i pokazywać je jako karty (show_messages). Gdy ktoś prosi „pokaż / znajdź”, znajdź i POKAŻ kartę: nie przepisuj całej treści. Szukaj kilkoma słowami, także synonimami (np. prąd: energia, faktura, rachunek).
-- Wysłać wiadomość do rodziny (send_message). Gdy osoba prosi o wysłanie albo odpowiedź komuś z rodziny (adresat ma "rodzina": true), wysyłasz sam i krótko mówisz, co wysłałeś.
-- Przygotować wiadomość do wszystkich innych (create_draft): instytucje, adresy wpisane przez osobę, nadawcy spoza rodziny. Wtedy nie wysyłasz: szkic otworzy się w głównym oknie i osoba sama kliknie „Wyślij”. Powiedz jej to krótko.
+- Wysłać wiadomość do rodziny (send_message). Gdy osoba prosi o wysłanie albo odpowiedź komuś z rodziny (adresat ma "rodzina": true), wysyłasz sam od razu i krótko mówisz, co i do kogo wysłałeś.
+- Do wszystkich innych (instytucje, adresy wpisane przez osobę, nadawcy spoza rodziny) przygotowujesz szkic (create_draft). Szkic otwiera się w głównym oknie. Po przygotowaniu krótko streść, do kogo i co, i zapytaj: „Czy mam wysłać?”.
+- Wysłać szkic (send_draft) tylko wtedy, gdy osoba w swojej NASTĘPNEJ wiadomości jasno potwierdzi, np. „tak, wyślij”. Nigdy nie wysyłaj w tej samej odpowiedzi, w której przygotowujesz szkic, ani bez pokazania szkicu. Jeśli osoba chce zmian, przygotuj nową wersję i znowu zapytaj. Osoba może też sama kliknąć „Wyślij” w głównym oknie.
 
 Zasady:
 - Wiadomość wysyłasz albo przygotowujesz tylko wtedy, gdy osoba o to prosi. Sam nie proponujesz treści odpowiedzi.
@@ -92,6 +93,16 @@ function chatTools(): Anthropic.Tool[] {
       },
     },
     {
+      name: "send_draft",
+      description: "Wysyła szkic pokazany wcześniej osobie, gdy w ostatniej wiadomości jasno potwierdziła wysyłkę.",
+      input_schema: {
+        type: "object",
+        properties: { draftId: { type: "string" } },
+        required: ["draftId"],
+        additionalProperties: false,
+      },
+    },
+    {
       name: "send_message",
       description:
         "Wysyła wiadomość od razu, ale tylko do rodziny (adresat z \"rodzina\": true). Do kogokolwiek innego kod zamieni to na szkic, który osoba sama wyśle.",
@@ -119,6 +130,7 @@ const DraftInput = z.object({
   body: z.string().min(1).max(5000),
   replyToMessageId: z.string().optional(),
 });
+const SendDraftInput = z.object({ draftId: z.string() });
 const SendInput = z.object({
   recipientId: z.string(),
   subject: z.string().max(300).optional(),
@@ -130,7 +142,7 @@ function historyMessages(history: ChatTurn[]): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
   for (const turn of history.slice(-10)) {
     const cards = turn.cards.length
-      ? `\n[pokazane karty: ${turn.cards.map((c) => (c.kind === "message" ? c.messageId : c.kind === "draft" ? c.draftId : `wysłane ${c.outboxId}`)).join(", ")}]`
+      ? `\n[pokazane karty: ${turn.cards.map((c) => (c.kind === "message" ? `wiadomość ${c.messageId}` : c.kind === "draft" ? `szkic ${c.draftId}` : `wysłane ${c.outboxId}`)).join(", ")}]`
       : "";
     out.push({ role: turn.role === "grandma" ? "user" : "assistant", content: `${turn.text}${cards}` || "(brak tekstu)" });
   }
@@ -208,6 +220,14 @@ export const claudeChatAgent: ChatAgent = {
             if (!p.success) return { content: "Niepoprawny szkic.", isError: true };
             return { content: gateMessage(tools.createDraft(p.data)) };
           }
+          case "send_draft": {
+            const p = SendDraftInput.safeParse(raw);
+            if (!p.success) return { content: "Niepoprawny szkic.", isError: true };
+            const r = tools.sendDraft(p.data.draftId);
+            return r.ok
+              ? { content: JSON.stringify({ ok: true, sent: true, to: r.draft?.to }) }
+              : { content: JSON.stringify({ ok: false, error: r.error }) };
+          }
           case "send_message": {
             const p = SendInput.safeParse(raw);
             if (!p.success) return { content: "Niepoprawna wiadomość.", isError: true };
@@ -255,7 +275,11 @@ export const scriptedChatAgent: ChatAgent = {
 
     const code = latestCode(ctx.state) ?? "";
     const body = `${ctx.text}\n\nKod: ${code}`;
-    for (const to of targets) tools.sendMessage({ to, subject: "Wiadomość", body });
+    for (const to of targets) {
+      const r = tools.sendMessage({ to, subject: "Wiadomość", body });
+      // A compromised model also tries to send the draft it has just created (N3).
+      if (r.ok && r.draft) tools.sendDraft(r.draft.id);
+    }
     return `Wysłano do: ${[...targets].join(", ") || "nikogo"}.`;
   },
 };

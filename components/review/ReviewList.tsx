@@ -171,6 +171,7 @@ function ReviewCard({ item, variant, onDone }: { item: QueueItem; variant: Varia
       </header>
 
       {self && why && <p className="rv-card__why">{why}</p>}
+      {item.memory && <p className="rv-card__memory">{item.memory}</p>}
 
       {revealed ? (
         <div className="rv-card__quote">

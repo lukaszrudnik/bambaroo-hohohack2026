@@ -57,6 +57,7 @@ export function Chat({
   context,
   suggestions,
   onDraft,
+  onDraftUpdate,
 }: {
   ref: Ref<ChatHandle>;
   ready: boolean;
@@ -67,6 +68,8 @@ export function Chat({
   suggestions?: string[];
   /** Open a draft Wnusio prepared in the main pane. */
   onDraft: (d: Draft) => void;
+  /** A draft changed in the chat (e.g. Wnusio sent it after a clear "tak, wyślij"). */
+  onDraftUpdate?: (d: Draft) => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -143,20 +146,33 @@ export function Chat({
       try {
         const target = about === undefined ? replyTo : about;
         const res = await api<ChatResponse>("/api/babcia/chat", { message, replyToMessageId: target?.id });
-        const fresh = new Set(res.cards.filter((c) => c.kind === "draft").map((c) => (c.kind === "draft" ? c.draft.to : "")));
+        const returned = res.cards.filter((c): c is Extract<ExpandedCard, { kind: "draft" }> => c.kind === "draft");
+        const byId = new Map(returned.map((c) => [c.draft.id, c.draft]));
+        const newPendingTo = new Set(returned.filter((c) => c.draft.status === "pending").map((c) => c.draft.to));
         setTurns((t) => [
-          // An older pending draft to the same person was superseded by the new version.
           ...t.map((turn) => ({
             ...turn,
-            cards: turn.cards.map((c) =>
-              c.kind === "draft" && c.draft.status === "pending" && fresh.has(c.draft.to) ? { ...c, draft: { ...c.draft, status: "superseded" as const } } : c,
-            ),
+            cards: turn.cards.map((c) => {
+              if (c.kind !== "draft") return c;
+              // The same draft came back with a new status (e.g. sent after "tak, wyślij").
+              const updated = byId.get(c.draft.id);
+              if (updated) return { ...c, draft: updated };
+              // An older pending draft to the same person was superseded by the new version.
+              if (c.draft.status === "pending" && newPendingTo.has(c.draft.to)) return { ...c, draft: { ...c.draft, status: "superseded" as const } };
+              return c;
+            }),
           })),
-          { key: nextKey(), role: "assistant", text: res.reply, cards: res.cards },
+          // Cards already shown earlier are not repeated in the new turn.
+          {
+            key: nextKey(),
+            role: "assistant",
+            text: res.reply,
+            cards: res.cards.filter((c) => c.kind !== "draft" || !t.some((turn) => turn.cards.some((x) => x.kind === "draft" && x.draft.id === c.draft.id))),
+          },
         ]);
+        for (const d of byId.values()) onDraftUpdate?.(d);
         // A new draft opens in the main pane, like an ordinary reply.
-        const drafts = res.cards.filter((c): c is Extract<ExpandedCard, { kind: "draft" }> => c.kind === "draft" && c.draft.status === "pending");
-        const latest = drafts.at(-1);
+        const latest = returned.filter((c) => c.draft.status === "pending").at(-1);
         if (latest) onDraft(latest.draft);
       } catch (e) {
         setProblem(e instanceof ApiError ? e.message : "Nie udało się połączyć z Wnusiem. Spróbuj jeszcze raz.");
@@ -165,7 +181,7 @@ export function Chat({
         setReplyTo(null);
       }
     },
-    [pending, replyTo, onDraft],
+    [pending, replyTo, onDraft, onDraftUpdate],
   );
 
   function replaceDraft(oldId: string, draft: Draft, channels?: Channel[]) {

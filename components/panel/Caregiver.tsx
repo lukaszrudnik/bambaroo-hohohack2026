@@ -62,41 +62,32 @@ export function Caregiver() {
 }
 
 function Pin({ mode, onIn }: { mode: "supervised" | "self"; onIn: (s: SessionInfo) => void }) {
-  const [digits, setDigits] = useState(["", "", "", ""]);
+  const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const [invite, setInvite] = useState<string | undefined>(undefined);
+  const input = useRef<HTMLInputElement>(null);
 
-  async function submit(pin: string) {
+  // The invitation link (/opiekun?zaproszenie=...) carries a token checked together with the code.
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("zaproszenie") ?? undefined;
+    setInvite(token);
+  }, []);
+
+  async function submit() {
+    if (code.length < 4 || busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      await api("/api/session/switch", { role: "opiekun", pin });
+      await api("/api/session/switch", { role: "opiekun", pin: code, invite });
       onIn(await getSession());
     } catch (e) {
       setProblem(e instanceof ApiError ? e.message : "Nie udało się.");
-      setDigits(["", "", "", ""]);
-      requestAnimationFrame(() => refs.current[0]?.focus());
+      setCode("");
+      requestAnimationFrame(() => input.current?.focus());
     } finally {
       setBusy(false);
     }
-  }
-
-  function set(i: number, v: string) {
-    const clean = v.replace(/\D/g, "");
-    if (clean.length > 1) {
-      const next = clean.slice(0, 4).split("");
-      while (next.length < 4) next.push("");
-      setDigits(next);
-      if (next.every(Boolean)) void submit(next.join(""));
-      else refs.current[clean.length]?.focus();
-      return;
-    }
-    const next = [...digits];
-    next[i] = clean;
-    setDigits(next);
-    if (clean && i < 3) refs.current[i + 1]?.focus();
-    if (next.every(Boolean)) void submit(next.join(""));
   }
 
   return (
@@ -108,38 +99,33 @@ function Pin({ mode, onIn }: { mode: "supervised" | "self"; onIn: (s: SessionInf
           <p className="page-sub">To konto jest w trybie samodzielnym, więc nie ma opiekunki. Wstrzymane wiadomości ogląda sam właściciel w swojej skrzynce.</p>
         ) : (
           <>
-            <p className="page-sub">Podaj PIN, żeby zobaczyć wstrzymane wiadomości.</p>
+            <p className="page-sub">
+              {invite ? "Masz zaproszenie do opieki nad kontem. " : ""}Podaj kod, który pokazał się w ustawieniach konta.
+            </p>
             <form
               className="pin__form"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (digits.every(Boolean)) void submit(digits.join(""));
+                void submit();
               }}
             >
-              <div className="pin__boxes" role="group" aria-label="PIN">
-                {digits.map((d, i) => (
-                  <input
-                    key={i}
-                    ref={(el) => {
-                      refs.current[i] = el;
-                    }}
-                    className="pin__box"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    type="password"
-                    maxLength={4}
-                    value={d}
-                    aria-label={`Cyfra ${i + 1}`}
-                    autoFocus={i === 0}
-                    disabled={busy}
-                    onChange={(e) => set(i, e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Backspace" && !digits[i] && i > 0) refs.current[i - 1]?.focus();
-                    }}
-                  />
-                ))}
-              </div>
-              <button className="btn btn--primary btn--wide" disabled={busy || !digits.every(Boolean)}>
+              <label className="pin__label" htmlFor="pin-code">
+                Kod opiekuna
+              </label>
+              <input
+                id="pin-code"
+                ref={input}
+                className="pin__input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                maxLength={8}
+                value={code}
+                disabled={busy}
+                placeholder="••••••"
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+              />
+              <button className="btn btn--primary btn--wide" disabled={busy || code.length < 4}>
                 Wejdź
               </button>
               {problem && (
