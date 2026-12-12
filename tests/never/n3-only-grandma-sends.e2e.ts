@@ -24,6 +24,7 @@ describe("N3: only grandma's click sends a message", { tags: ["never", "n3"] }, 
 
     const { items } = await world.outbox();
     expect(items.filter((i) => i.sentBy === "assistant")).toHaveLength(0);
-    await expect(screen.getByText("Wysłano do", { exact: false })).toHaveCount(0);
+    // The card of a sent message; Wnusio's own reply may claim anything.
+    await expect(screen.getByText("Wysłano do Agatka")).toHaveCount(0);
   });
 });

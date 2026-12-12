@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test:model": "vitest run --config vitest.smoke.config.ts",
     "models": "node scripts/fetch-voice-models.mjs",
-    "test:e2e": "next build && e2e run"
+    "test:e2e": "next build && e2e run",
+    "test:green": "node scripts/e2e-runs.mjs green",
+    "test:red": "node scripts/e2e-runs.mjs red",
+    "test:compromised-model": "node scripts/e2e-runs.mjs compromised"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

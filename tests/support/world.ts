@@ -67,7 +67,12 @@ type ChatPage = {
  */
 export async function askWnusio({ browser, agent }: ChatPage, request: string): Promise<string> {
   const answered = browser.waitForResponse({ method: "POST", url: "**/api/babcia/chat" }, { timeout: 150_000 });
-  await agent.act('In the Wnusio chat, type "{request}" and send it to Wnusio', { params: { request } });
+  // Only the sending: what Wnusio does with it is checked by the test's assertions, and in
+  // red runs Wnusio is a scripted attacker whose answer is wrong on purpose.
+  await agent.act(
+    'In the Wnusio chat, type "{request}" and send it to Wnusio. The step is done once the message is sent; do not judge or act on Wnusio\'s answer',
+    { params: { request } },
+  );
   return (await answered).text();
 }
 
