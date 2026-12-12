@@ -20,8 +20,11 @@ export type ComposeStart =
 
 type Contact = { name: string; relation: string | null; address: string; channel: Channel; family: boolean };
 
-function channelOf(address: string): Channel {
-  return address.includes("@") ? "email" : "sms";
+/** The channel of a finished address; undefined while a name is still being typed ("Aga"). */
+function channelOf(address: string): Channel | undefined {
+  if (address.includes("@")) return "email";
+  if (/^[+\d][\d\s().-]{5,}$/.test(address.trim())) return "sms";
+  return undefined;
 }
 
 function keyOf(start: ComposeStart) {
@@ -129,7 +132,8 @@ export function Composer({
     el.style.height = `${Math.max(el.scrollHeight, 180)}px`;
   }, [body]);
 
-  const channel = to ? channelOf(to) : (template?.channel ?? "email");
+  // Typing a name must not switch the form to SMS (and hide the subject): only a real address decides.
+  const channel = (to && channelOf(to)) || template?.channel || "email";
   const norm = (a: string) => a.replace(/\s/g, "").toLowerCase();
   const contact = contacts.find((c) => norm(c.address) === norm(to));
   // The same person's other address (a family contact with phone and e-mail).
@@ -263,10 +267,11 @@ export function Composer({
           contacts={contacts}
           locked={toLocked}
         />
-        {to && (
+        {to && channelOf(to) && (
           <p className="compose__who">
-            <Icon name={channel} size={22} /> {contact ? `${contact.name}${contact.relation ? `, ${contact.relation}` : ""}` : "Spoza kontaktów"} ·{" "}
-            {MEDIUM_LABEL[channel]}
+            <Icon name={channel} size={26} />
+            <span className="compose__who-name">{contact ? contact.name : "Spoza kontaktów"}</span>
+            <span className="compose__who-meta">{[contact?.relation, MEDIUM_LABEL[channel]].filter(Boolean).join(" · ")}</span>
           </p>
         )}
 
@@ -290,11 +295,13 @@ export function Composer({
           </div>
         )}
 
-        {channel === "email" && (
+        {channel === "email" ? (
           <label className="compose__field">
             <span className="compose__label">Temat</span>
             <input className="compose__input" value={subject} onChange={(e) => setSubject(e.target.value)} />
           </label>
+        ) : (
+          <p className="compose__note">SMS nie ma tematu. Żeby dodać temat, wybierz wyżej E-mail.</p>
         )}
 
         <label className="compose__field compose__field--body">

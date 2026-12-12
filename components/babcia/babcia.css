@@ -164,8 +164,9 @@
   gap: var(--space-3);
 }
 
+/* People's names stand out from everything else: bigger and heavier than the text around them. */
 .hc-row__name {
-  font: var(--text-label);
+  font: 700 22px/1.25 var(--font);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -601,7 +602,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font: var(--text-label);
+  font: 700 22px/1.25 var(--font);
 }
 
 .chat-card__to {
@@ -998,6 +999,10 @@
   color: var(--ink-muted);
 }
 
+.mailhead dd > strong:first-child {
+  font: 700 24px/1.25 var(--font);
+}
+
 .mailhead__who {
   display: block;
   font: var(--text-meta);
@@ -1179,8 +1184,7 @@
 
 .recipient__name {
   flex: none;
-  font: var(--text-label);
-  font-weight: 700;
+  font: 700 21px/1.2 var(--font);
 }
 
 .recipient__meta {
@@ -1196,10 +1200,27 @@
   color: var(--ink-strong);
 }
 
+/* Who the message goes to: the name large, as on an envelope; relation and channel beside it. */
 .compose__who {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.compose__who-name {
+  font: 700 24px/1.2 var(--font);
+  color: var(--ink-strong);
+}
+
+.compose__who-meta {
+  font: var(--text-body);
+  color: var(--ink-muted);
+}
+
+.compose__note {
+  margin: 0;
   font: var(--text-meta);
   color: var(--ink-muted);
 }
